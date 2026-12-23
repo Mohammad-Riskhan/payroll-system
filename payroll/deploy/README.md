@@ -84,13 +84,13 @@ systemctl is-enabled payroll
 sudo cat /proc/$(systemctl show -p MainPID --value payroll)/environ | tr '\0' '\n' | awk -F= '$1=="JWT_SECRET"{print "JWT_SECRET set, length " length($2)}'
 
 sudo ss -ltnp | grep 8081
-sudo journalctl -u payroll -b --no-pager | grep -E 'Started PayrollApplication|APPLICATION FAILED|ERROR|is not set' | grep -v HHH015007
+sudo journalctl -u payroll -b --no-pager | grep -E 'Started PayrollApplication|APPLICATION FAILED|ERROR|is not set'
 
 # 401 with JSON: the application answers and asks for a login
 curl -i http://127.0.0.1:8081/api/v1/auth/me
 ```
 
-The log should contain `Started PayrollApplication` and none of the others. (`HHH015007` is a harmless Hibernate message that appears on every start.) The start can take a minute. After a failure read `sudo journalctl -u payroll -n 80 --no-pager`. systemd gives up after five failed starts; once fixed, run `sudo systemctl reset-failed payroll && sudo systemctl restart payroll`.
+The log should contain `Started PayrollApplication` and none of the others. The start can take a minute. After a failure read `sudo journalctl -u payroll -n 80 --no-pager`. systemd gives up after five failed starts; once fixed, run `sudo systemctl reset-failed payroll && sudo systemctl restart payroll`.
 
 ## 8. Disable the demo accounts
 
@@ -128,7 +128,7 @@ sudo certbot --nginx -d payrollbk.riskhan.me
 curl -i https://payrollbk.riskhan.me/api/v1/auth/me      # 401 with JSON
 ```
 
-Port 8081 does not need to be open in the AWS security group. Build the frontend with `VITE_API_BASE_URL=https://payrollbk.riskhan.me/api/v1`.
+Port 8081 does not need to be open in the AWS security group. `npm run build` in `pay-roll-system-f` already uses this address.
 
 ## Updating
 
