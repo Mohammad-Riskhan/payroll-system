@@ -61,8 +61,6 @@ public class SecurityConfig {
                         // Public authentication endpoints
                         .requestMatchers(
                                 "/api/v1/auth/login",
-                                "/api/v1/auth/register",
-                                "/api/v1/auth/**",
                                 "/error",
                                 "/v3/api-docs/**",
                                 "/swagger-ui/**",
