@@ -211,7 +211,7 @@ export const MyPortalView = () => {
         <>
           <div className="stats-grid">
             {balances.map((b) => (
-              <div key={b.id} className="glass-card">
+              <div key={b.leaveTypeId} className="glass-card">
                 <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{b.leaveTypeName} {b.year}</div>
                 <div className="mono font-semibold" style={{ fontSize: '1.4rem', color: '#34d399' }}>{b.remainingDays} days left</div>
                 <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>{b.usedDays} of {b.allocatedDays} used</div>

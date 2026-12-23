@@ -24,6 +24,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -56,7 +57,7 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
         log.info("Initiating payroll calculation for period: {}", periodCode);
 
         // 1. Resolve or create Payroll Period
-        PayrollPeriod period = periodRepository.findByPeriodCode(periodCode)
+        PayrollPeriod period = periodRepository.findWithLockByPeriodCode(periodCode)
                 .orElseGet(() -> {
                     YearMonth ym = YearMonth.parse(periodCode, DateTimeFormatter.ofPattern("yyyy-MM"));
                     return periodRepository.save(PayrollPeriod.builder()
@@ -68,19 +69,19 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
                 });
 
         // 2. Check immutability constraint: Locked runs must never be recalculated
-        payrollRunRepository.findFirstByPayrollPeriodPeriodCodeOrderByCreatedAtDesc(periodCode)
-                .ifPresent(existingRun -> {
-                    if ("LOCKED".equalsIgnoreCase(existingRun.getStatus())) {
-                        throw new BadRequestException("Payroll run for period " + periodCode +
-                                " is LOCKED and strictly immutable. It cannot be recalculated or altered.");
-                    }
-                });
+        Optional<PayrollRun> currentRun = payrollRunRepository.findWithLockByPayrollPeriodId(period.getId());
+        currentRun.ifPresent(existingRun -> {
+            if ("LOCKED".equalsIgnoreCase(existingRun.getStatus())) {
+                throw new BadRequestException("Payroll run for period " + periodCode +
+                        " is LOCKED and strictly immutable. It cannot be recalculated or altered.");
+            }
+        });
 
         LocalDate effectiveDate = period.getEndDate();
         StatutoryCalculationStrategy strategy = statutoryStrategyFactory.getDefaultStrategy();
 
         // 3. Create or reuse draft payroll run
-        PayrollRun payrollRun = payrollRunRepository.findFirstByPayrollPeriodPeriodCodeOrderByCreatedAtDesc(periodCode)
+        PayrollRun payrollRun = currentRun
                 .orElse(PayrollRun.builder()
                         .payrollPeriod(period)
                         .status("DRAFT")
@@ -345,7 +346,7 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
     @Override
     @Transactional
     public PayrollRunResponse lockPayroll(Long payrollRunId) {
-        PayrollRun payrollRun = payrollRunRepository.findById(payrollRunId)
+        PayrollRun payrollRun = payrollRunRepository.findWithLockById(payrollRunId)
                 .orElseThrow(() -> new ResourceNotFoundException("Payroll run not found with id: " + payrollRunId));
 
         if ("LOCKED".equalsIgnoreCase(payrollRun.getStatus())) {
@@ -473,7 +474,7 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
     @Override
     @Transactional
     public BankTransferBatchResponse generateBankTransferBatch(Long payrollRunId) {
-        PayrollRun payrollRun = payrollRunRepository.findById(payrollRunId)
+        PayrollRun payrollRun = payrollRunRepository.findWithLockById(payrollRunId)
                 .orElseThrow(() -> new ResourceNotFoundException("Payroll run not found with id: " + payrollRunId));
 
         List<PayrollRunLine> lines = getPayableLines(payrollRunId);

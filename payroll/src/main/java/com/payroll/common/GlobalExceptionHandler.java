@@ -1,6 +1,7 @@
 package com.payroll.common;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -100,6 +101,13 @@ public class GlobalExceptionHandler {
         log.warn("Rejected by the database: {}", ex.getMostSpecificCause().getMessage());
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(ApiResponse.error("The data conflicts with an existing record"));
+    }
+
+    @ExceptionHandler(ConcurrencyFailureException.class)
+    public ResponseEntity<ApiResponse<Void>> handleConcurrentChange(ConcurrencyFailureException ex) {
+        log.warn("Concurrent change refused: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ApiResponse.error("Someone else is changing the same data. Please try again."));
     }
 
     @ExceptionHandler(Exception.class)
