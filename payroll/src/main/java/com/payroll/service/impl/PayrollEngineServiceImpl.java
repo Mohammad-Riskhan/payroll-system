@@ -14,6 +14,7 @@ import com.payroll.statutory.StatutoryStrategyFactory;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -344,8 +345,12 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
     }
 
     @Override
-    @Transactional
+    // The period is looked up before the locks are held. With MySQL's default isolation everything read
+    // afterwards would date from that lookup, and miss a calculation that finished in between.
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public PayrollRunResponse lockPayroll(Long payrollRunId) {
+        // Period first, then run: the same order as calculatePayroll, or the two can deadlock
+        payrollRunRepository.findPeriodIdById(payrollRunId).ifPresent(periodRepository::findWithLockById);
         PayrollRun payrollRun = payrollRunRepository.findWithLockById(payrollRunId)
                 .orElseThrow(() -> new ResourceNotFoundException("Payroll run not found with id: " + payrollRunId));
 
