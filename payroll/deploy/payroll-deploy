@@ -1,0 +1,104 @@
+#!/bin/bash
+# Installs a new version sent by the CI/CD pipeline through standard input.
+# Belongs in /usr/local/sbin/payroll-deploy, owner root:root, mode 755.
+# Usage: payroll-deploy backend|frontend SHA256 < file
+set -euo pipefail
+umask 022
+
+JAR=/opt/payroll/payroll-0.0.1-SNAPSHOT.jar
+ENV_FILE=/etc/payroll.env
+CONFIG=/etc/payroll-deploy.conf
+BACKUPS=/var/backups/payroll
+START_TIMEOUT=180
+
+fail() { echo "ERROR: $*" >&2; exit 1; }
+setting() { sed -n "s/^$1=//p" "$2" | tail -n 1; }
+
+[ $# -eq 2 ] || fail "usage: payroll-deploy backend|frontend SHA256"
+[[ $2 =~ ^[0-9a-f]{64}$ ]] || fail "invalid checksum"
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+receive() {
+    cat > "$work/upload"
+    echo "$1  $work/upload" | sha256sum --check --status || fail "the file arrived damaged"
+}
+
+wait_until_ready() {
+    local port i
+    port=$(setting SERVER_PORT "$ENV_FILE")
+    for ((i = 0; i < START_TIMEOUT; i += 3)); do
+        # Payroll's own answer to a request without login, so another application is not mistaken for it
+        if curl -s -m 3 "http://127.0.0.1:${port:-8080}/api/v1/auth/me" | grep -q '"success":false'; then
+            return 0
+        fi
+        sleep 3
+    done
+    return 1
+}
+
+restart() {
+    systemctl reset-failed payroll || true
+    systemctl restart payroll
+}
+
+deploy_backend() {
+    [ -f "$ENV_FILE" ] || fail "$ENV_FILE is missing: finish the first installation (README.md) before using the pipeline"
+    receive "$1"
+
+    # Migrations of the new version cannot be undone, so save the database first
+    install -d -m 700 "$BACKUPS"
+    local backup
+    backup="$BACKUPS/payroll-$(date +%Y%m%d-%H%M%S).sql.gz"
+    (umask 077; mysqldump --single-transaction payroll | gzip > "$backup.part") || fail "database backup failed, nothing was changed"
+    mv "$backup.part" "$backup"
+    echo "Database saved to $backup"
+    find "$BACKUPS" -name 'payroll-*.sql.gz' | sort | head -n -10 | xargs -r rm --
+
+    if [ -f "$JAR" ]; then cp -p "$JAR" "$JAR.previous"; fi
+    install -m 644 -o root -g root "$work/upload" "$JAR.new"
+    mv "$JAR.new" "$JAR"
+
+    if restart && wait_until_ready; then
+        echo "Backend is running"
+        return
+    fi
+
+    # Shown on the server only: the log of a public repository's pipeline is public
+    echo "The new version did not start. Details on the server: journalctl -u payroll" >&2
+    [ -f "$JAR.previous" ] || fail "there is no previous version to return to"
+    cp -p "$JAR.previous" "$JAR"
+    if restart && wait_until_ready; then
+        fail "returned to the previous version"
+    fi
+    fail "the previous version does not start either"
+}
+
+deploy_frontend() {
+    local root=""
+    [ -f "$CONFIG" ] && root=$(setting WEB_ROOT "$CONFIG")
+    [ -n "$root" ] || fail "WEB_ROOT is not set in $CONFIG"
+    grep -qs LankaPay "$root/index.html" || fail "$root does not contain the payroll frontend"
+    receive "$1"
+
+    mkdir "$work/site"
+    tar -xzf "$work/upload" -C "$work/site" --no-same-owner --no-same-permissions
+    [ -z "$(find "$work/site" ! -type f ! -type d)" ] || fail "only plain files are allowed"
+    grep -qs LankaPay "$work/site/index.html" || fail "the upload is not the payroll frontend"
+
+    # index.html last: it refers to the other files
+    mv "$work/site/index.html" "$work/index.html"
+    cp -r "$work/site/." "$root/"
+    install -m 644 "$work/index.html" "$root/index.html.new"
+    mv "$root/index.html.new" "$root/index.html"
+    # Open pages may still load files of the previous version, so those stay for a while
+    if [ -d "$root/assets" ]; then find "$root/assets" -type f -mtime +30 -delete; fi
+    echo "Frontend is installed"
+}
+
+case $1 in
+    backend) deploy_backend "$2" ;;
+    frontend) deploy_frontend "$2" ;;
+    *) fail "unknown part: $1" ;;
+esac

@@ -101,3 +101,5 @@ cd pay-roll-system-f && npm run lint && npm run build
 ```
 
 The backend tests need MySQL. They use their own `payroll_test` database and never touch `payroll`.
+
+GitHub Actions runs the same checks on every push and pull request to `development` and `main`, and can deploy `main`: see [payroll/deploy/CI-CD.md](payroll/deploy/CI-CD.md).
