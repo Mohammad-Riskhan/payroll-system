@@ -3,6 +3,7 @@ import { statutoryRuleApi } from '../api/statutoryRuleApi';
 import { organizationApi } from '../api/organizationApi';
 import { useAuth } from '../context/AuthContext';
 import { Modal } from '../components/Modal';
+import { errorMessage } from '../utils/apiError';
 import {
   Scale,
   Edit2,
@@ -49,13 +50,13 @@ export const StatutoryRulesView = () => {
     setLoading(true);
     try {
       const [rulesRes, structRes] = await Promise.all([
-        statutoryRuleApi.getAll().catch(() => ({ data: [] })),
-        organizationApi.getSalaryStructures().catch(() => ({ data: [] })),
+        statutoryRuleApi.getAll(),
+        organizationApi.getSalaryStructures(),
       ]);
       setRules(rulesRes.data || []);
       setSalaryStructures(structRes.data || []);
     } catch (err) {
-      console.error(err);
+      setFeedback({ type: 'error', text: errorMessage(err, 'Failed to load statutory rules.') });
     } finally {
       setLoading(false);
     }
@@ -103,7 +104,7 @@ export const StatutoryRulesView = () => {
       setIsModalOpen(false);
       loadAllData();
     } catch (err) {
-      setFeedback({ type: 'error', text: 'Failed to save statutory rule.' });
+      setFeedback({ type: 'error', text: errorMessage(err, 'Failed to save statutory rule.') });
     }
   };
 
@@ -119,7 +120,7 @@ export const StatutoryRulesView = () => {
       setStructureFormData({ name: '', description: '' });
       loadAllData();
     } catch (err) {
-      setFeedback({ type: 'error', text: 'Failed to create salary structure.' });
+      setFeedback({ type: 'error', text: errorMessage(err, 'Failed to create salary structure.') });
     }
   };
 

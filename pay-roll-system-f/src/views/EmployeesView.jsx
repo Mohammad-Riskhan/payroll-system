@@ -3,6 +3,7 @@ import { employeeApi } from '../api/employeeApi';
 import { organizationApi } from '../api/organizationApi';
 import { useAuth } from '../context/AuthContext';
 import { Modal } from '../components/Modal';
+import { errorMessage } from '../utils/apiError';
 import {
   Users,
   UserPlus,
@@ -91,7 +92,7 @@ export const EmployeesView = () => {
         setFormData(prev => ({ ...prev, designationId: desigRes.data[0].id }));
       }
     } catch (err) {
-      console.error('Failed to load employee data', err);
+      setFeedback({ type: 'error', text: errorMessage(err, 'Failed to load employees.') });
     } finally {
       setLoading(false);
     }
@@ -229,7 +230,7 @@ export const EmployeesView = () => {
       });
       setIsComponentModalOpen(true);
     } catch (err) {
-      console.error(err);
+      setFeedback({ type: 'error', text: errorMessage(err, 'Failed to load salary components.') });
     }
   };
 
@@ -257,7 +258,7 @@ export const EmployeesView = () => {
       setEmpComponents(res.data || []);
       setFeedback({ type: 'success', text: 'Salary component removed.' });
     } catch (err) {
-      setFeedback({ type: 'error', text: 'Failed to remove component.' });
+      setFeedback({ type: 'error', text: errorMessage(err, 'Failed to remove component.') });
     }
   };
 
@@ -401,14 +402,16 @@ export const EmployeesView = () => {
                     <td className="text-dim" style={{ fontSize: '0.8rem' }}>{emp.joinedDate}</td>
                     <td>
                       <div style={{ display: 'flex', gap: '0.4rem', justifyContent: 'center' }}>
-                        <button
-                          onClick={() => handleOpenComponentsModal(emp)}
-                          className="btn-icon"
-                          title="Salary Allowances & Deductions"
-                          style={{ color: '#818cf8' }}
-                        >
-                          <Sliders size={15} />
-                        </button>
+                        {(hasRole('HR_MANAGER') || hasRole('PAYROLL_OFFICER')) && (
+                          <button
+                            onClick={() => handleOpenComponentsModal(emp)}
+                            className="btn-icon"
+                            title="Salary Allowances & Deductions"
+                            style={{ color: '#818cf8' }}
+                          >
+                            <Sliders size={15} />
+                          </button>
+                        )}
                         {(hasRole('SUPER_ADMIN') || hasRole('HR_MANAGER')) && (
                           <button
                             onClick={() => handleOpenEditModal(emp)}
@@ -729,6 +732,7 @@ export const EmployeesView = () => {
                         <button
                           onClick={() => handleRemoveComponent(sc.id)}
                           className="btn-icon"
+                          disabled={!hasRole('HR_MANAGER')}
                           style={{ color: '#f87171' }}
                         >
                           <Trash2 size={14} />

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { auditLogApi } from '../api/auditLogApi';
+import { errorMessage } from '../utils/apiError';
 import {
   Search,
   History,
@@ -15,6 +16,7 @@ export const AuditLogsView = () => {
   const [logs, setLogs] = useState([]);
   const [selectedEntity, setSelectedEntity] = useState('');
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     loadLogs(selectedEntity);
@@ -22,11 +24,12 @@ export const AuditLogsView = () => {
 
   const loadLogs = async (entity) => {
     setLoading(true);
+    setError('');
     try {
       const res = await auditLogApi.getRecentLogs(entity);
       setLogs(res.data || []);
     } catch (err) {
-      console.error(err);
+      setError(errorMessage(err, 'Failed to load the audit trail.'));
     } finally {
       setLoading(false);
     }
@@ -47,6 +50,12 @@ export const AuditLogsView = () => {
           <span>Refresh Audit Stream</span>
         </button>
       </div>
+
+      {error && (
+        <div className="no-print" style={{ padding: '0.85rem 1.25rem', borderRadius: 'var(--radius-md)', marginBottom: '1.5rem', background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.3)', color: '#f87171' }}>
+          {error}
+        </div>
+      )}
 
       {/* Envers & Compliance Info Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '1.25rem', marginBottom: '1.75rem' }}>
