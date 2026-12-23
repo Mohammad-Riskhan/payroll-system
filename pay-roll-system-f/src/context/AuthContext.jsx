@@ -61,6 +61,8 @@ export const AuthProvider = ({ children }) => {
   const isAccountant = hasRole('ACCOUNTANT');
   const isDeptManager = hasRole('DEPARTMENT_MANAGER');
   const isEmployee = hasRole('EMPLOYEE');
+  // Accounts with any other role work in the back office; the rest only see their own records
+  const isStaff = user?.roles?.some((r) => r !== 'ROLE_EMPLOYEE' && r !== 'EMPLOYEE') ?? false;
 
   return (
     <AuthContext.Provider
@@ -76,6 +78,7 @@ export const AuthProvider = ({ children }) => {
         isAccountant,
         isDeptManager,
         isEmployee,
+        isStaff,
       }}
     >
       {children}

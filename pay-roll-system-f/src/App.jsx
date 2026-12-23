@@ -12,6 +12,7 @@ import { LoansView } from './views/LoansView';
 import { StatutoryRulesView } from './views/StatutoryRulesView';
 import { ReportsPayslipsView } from './views/ReportsPayslipsView';
 import { AuditLogsView } from './views/AuditLogsView';
+import { MyPortalView } from './views/MyPortalView';
 
 // Protected Layout Component
 const AppLayout = ({ children }) => {
@@ -58,20 +59,31 @@ const AppLayout = ({ children }) => {
   );
 };
 
+const HomePage = () => {
+  const { isStaff } = useAuth();
+  return isStaff ? <DashboardView /> : <MyPortalView />;
+};
+
+// Back-office pages: employees without another role are sent to their own page
+const StaffPage = ({ children }) => {
+  const { user, isStaff } = useAuth();
+  return <AppLayout>{user && !isStaff ? <Navigate to="/" replace /> : children}</AppLayout>;
+};
+
 export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<LoginView />} />
-          <Route path="/" element={<AppLayout><DashboardView /></AppLayout>} />
-          <Route path="/employees" element={<AppLayout><EmployeesView /></AppLayout>} />
-          <Route path="/payroll" element={<AppLayout><PayrollRunView /></AppLayout>} />
-          <Route path="/attendance-leaves" element={<AppLayout><AttendanceLeaveView /></AppLayout>} />
-          <Route path="/loans" element={<AppLayout><LoansView /></AppLayout>} />
-          <Route path="/statutory-rules" element={<AppLayout><StatutoryRulesView /></AppLayout>} />
-          <Route path="/reports" element={<AppLayout><ReportsPayslipsView /></AppLayout>} />
-          <Route path="/audit-logs" element={<AppLayout><AuditLogsView /></AppLayout>} />
+          <Route path="/" element={<AppLayout><HomePage /></AppLayout>} />
+          <Route path="/employees" element={<StaffPage><EmployeesView /></StaffPage>} />
+          <Route path="/payroll" element={<StaffPage><PayrollRunView /></StaffPage>} />
+          <Route path="/attendance-leaves" element={<StaffPage><AttendanceLeaveView /></StaffPage>} />
+          <Route path="/loans" element={<StaffPage><LoansView /></StaffPage>} />
+          <Route path="/statutory-rules" element={<StaffPage><StatutoryRulesView /></StaffPage>} />
+          <Route path="/reports" element={<StaffPage><ReportsPayslipsView /></StaffPage>} />
+          <Route path="/audit-logs" element={<StaffPage><AuditLogsView /></StaffPage>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>

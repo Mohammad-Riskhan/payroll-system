@@ -11,17 +11,18 @@ import {
   FileSpreadsheet,
   ShieldCheck,
   LogOut,
+  UserCircle,
   Building2
 } from 'lucide-react';
 
 export const Sidebar = () => {
-  const { user, logout, hasRole } = useAuth();
+  const { user, logout, hasRole, isStaff } = useAuth();
 
   const navItems = [
     {
       to: '/',
-      label: 'Executive Dashboard',
-      icon: LayoutDashboard,
+      label: isStaff ? 'Executive Dashboard' : 'My Self-Service',
+      icon: isStaff ? LayoutDashboard : UserCircle,
       allowed: true,
     },
     {
@@ -40,13 +41,13 @@ export const Sidebar = () => {
       to: '/attendance-leaves',
       label: 'Attendance & Leaves',
       icon: CalendarCheck2,
-      allowed: true,
+      allowed: isStaff,
     },
     {
       to: '/loans',
       label: 'Staff Loans',
       icon: Coins,
-      allowed: true,
+      allowed: isStaff,
     },
     {
       to: '/statutory-rules',
@@ -58,7 +59,7 @@ export const Sidebar = () => {
       to: '/reports',
       label: 'Payslips & Statutory C-Form',
       icon: FileSpreadsheet,
-      allowed: true,
+      allowed: isStaff,
     },
     {
       to: '/audit-logs',
