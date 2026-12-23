@@ -35,6 +35,7 @@ public class AttendanceController {
     }
 
     @GetMapping("/employee/{empId}/period/{payPeriod}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'HR_MANAGER', 'PAYROLL_OFFICER', 'DEPARTMENT_MANAGER') or @employeeAccess.isSelf(#empId)")
     public ResponseEntity<ApiResponse<AttendanceDto>> getEmployeeAttendance(
             @PathVariable Long empId,
             @PathVariable String payPeriod) {
@@ -56,6 +57,7 @@ public class AttendanceController {
     }
 
     @GetMapping("/overtime/employee/{empId}/period/{payPeriod}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'HR_MANAGER', 'PAYROLL_OFFICER', 'DEPARTMENT_MANAGER') or @employeeAccess.isSelf(#empId)")
     public ResponseEntity<ApiResponse<OvertimeDto>> getEmployeeOvertime(
             @PathVariable Long empId,
             @PathVariable String payPeriod) {

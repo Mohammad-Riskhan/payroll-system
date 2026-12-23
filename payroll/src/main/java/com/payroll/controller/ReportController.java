@@ -33,7 +33,7 @@ public class ReportController {
     }
 
     @GetMapping("/payslips/employee/{empId}/period/{periodCode}")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'HR_MANAGER', 'PAYROLL_OFFICER', 'ACCOUNTANT', 'EMPLOYEE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'HR_MANAGER', 'PAYROLL_OFFICER', 'ACCOUNTANT') or @employeeAccess.isSelf(#empId)")
     public ResponseEntity<ApiResponse<PayslipResponse>> getEmployeePayslip(
             @PathVariable Long empId,
             @PathVariable String periodCode) {

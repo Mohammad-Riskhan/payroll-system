@@ -6,6 +6,7 @@ import com.payroll.repository.RoleRepository;
 import com.payroll.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
@@ -20,68 +21,68 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class DataSeeder implements CommandLineRunner {
 
+    /** Password of the demo accounts created by migration V2. It is public knowledge. */
+    private static final String DEMO_PASSWORD = "Admin@123";
+
     private final RoleRepository roleRepository;
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
 
+    @Value("${app.admin.initial-password:}")
+    private String initialPassword;
+
     @Override
     @Transactional
     public void run(String... args) {
-        log.info("Checking and seeding default system roles and administrator accounts...");
+        log.info("Checking default system roles and administrator accounts...");
 
-        // 1. Ensure SUPER_ADMIN role exists
         Role superAdminRole = findOrCreateRole("SUPER_ADMIN", "Super Administrator with full system control");
         Role roleSuperAdmin = findOrCreateRole("ROLE_SUPER_ADMIN", "Super Administrator with full system control (Spring Security alias)");
 
-        // Ensure other basic roles exist
         findOrCreateRole("ROLE_HR_MANAGER", "Human Resources Manager");
         findOrCreateRole("ROLE_PAYROLL_OFFICER", "Payroll Officer");
         findOrCreateRole("ROLE_ACCOUNTANT", "Accountant");
         findOrCreateRole("ROLE_DEPARTMENT_MANAGER", "Department Manager");
         findOrCreateRole("ROLE_EMPLOYEE", "Employee self-service");
 
-        // 2. Check and seed default 'superadmin' user
-        if (userRepository.findByUsername("superadmin").isEmpty()) {
-            User superAdminUser = User.builder()
-                    .username("superadmin")
-                    .email("admin@payroll.lk")
-                    .passwordHash(passwordEncoder.encode("Admin@123"))
-                    .isActive(true)
-                    .roles(new HashSet<>(Set.of(superAdminRole, roleSuperAdmin)))
-                    .build();
+        Set<Role> adminRoles = Set.of(superAdminRole, roleSuperAdmin);
+        ensureAdministrator("superadmin", "admin@payroll.lk", adminRoles);
+        ensureAdministrator("admin", "admin@lankaprecision.lk", adminRoles);
+    }
 
-            userRepository.save(superAdminUser);
-            log.info("Default SUPER_ADMIN user created successfully: username='superadmin', email='admin@payroll.lk'");
-        } else {
-            log.info("SUPER_ADMIN user 'superadmin' already exists in database.");
+    /**
+     * Creates the administrator if missing. An existing password is only replaced while it is still
+     * the public demo password, so a password chosen by the administrator survives restarts.
+     */
+    private void ensureAdministrator(String username, String email, Set<Role> roles) {
+        Optional<User> existing = userRepository.findByUsername(username);
+
+        if (existing.isEmpty()) {
+            if (initialPassword.isBlank()) {
+                log.warn("Administrator '{}' does not exist. Set ADMIN_INITIAL_PASSWORD to create it.", username);
+                return;
+            }
+            userRepository.save(User.builder()
+                    .username(username)
+                    .email(email)
+                    .passwordHash(passwordEncoder.encode(initialPassword))
+                    .isActive(true)
+                    .roles(new HashSet<>(roles))
+                    .build());
+            log.info("Administrator '{}' created.", username);
+            return;
         }
 
-        // 3. Also ensure the standard 'admin' user exists and has a verified valid password
-        Optional<User> adminOpt = userRepository.findByUsername("admin");
-        if (adminOpt.isEmpty()) {
-            User adminUser = User.builder()
-                    .username("admin")
-                    .email("admin@lankaprecision.lk")
-                    .passwordHash(passwordEncoder.encode("Admin@123"))
-                    .isActive(true)
-                    .roles(new HashSet<>(Set.of(superAdminRole, roleSuperAdmin)))
-                    .build();
-
-            userRepository.save(adminUser);
-            log.info("Default 'admin' user created successfully: username='admin', email='admin@lankaprecision.lk'");
-        } else {
-            User existingAdmin = adminOpt.get();
-            if (existingAdmin.getRoles() == null) {
-                existingAdmin.setRoles(new HashSet<>());
+        User user = existing.get();
+        if (passwordEncoder.matches(DEMO_PASSWORD, user.getPasswordHash())) {
+            if (initialPassword.isBlank()) {
+                log.warn("Administrator '{}' still uses the demo password. Set ADMIN_INITIAL_PASSWORD before going live.", username);
+            } else {
+                user.setPasswordHash(passwordEncoder.encode(initialPassword));
+                log.info("Demo password of administrator '{}' replaced.", username);
             }
-            existingAdmin.getRoles().add(superAdminRole);
-            existingAdmin.getRoles().add(roleSuperAdmin);
-            if (!passwordEncoder.matches("Admin@123", existingAdmin.getPasswordHash())) {
-                existingAdmin.setPasswordHash(passwordEncoder.encode("Admin@123"));
-            }
-            userRepository.save(existingAdmin);
-            log.info("Verified 'admin' user roles and credentials.");
         }
+        userRepository.save(user);
     }
 
     private Role findOrCreateRole(String roleName, String description) {
