@@ -51,7 +51,10 @@ deploy_backend() {
     install -d -m 700 "$BACKUPS"
     local backup
     backup="$BACKUPS/payroll-$(date +%Y%m%d-%H%M%S).sql.gz"
-    (umask 077; mysqldump --single-transaction payroll | gzip > "$backup.part") || fail "database backup failed, nothing was changed"
+    # Payroll's own database user, through a file so the password is not visible in the process list
+    (umask 077; printf '[client]\nuser="%s"\npassword="%s"\n' \
+        "$(setting DB_USERNAME "$ENV_FILE")" "$(setting DB_PASSWORD "$ENV_FILE")" > "$work/my.cnf")
+    (umask 077; mysqldump --defaults-extra-file="$work/my.cnf" --single-transaction --no-tablespaces payroll | gzip > "$backup.part") || fail "database backup failed, nothing was changed"
     mv "$backup.part" "$backup"
     echo "Database saved to $backup"
     find "$BACKUPS" -name 'payroll-*.sql.gz' | sort | head -n -10 | xargs -r rm --
@@ -92,6 +95,7 @@ deploy_frontend() {
     cp -r "$work/site/." "$root/"
     install -m 644 "$work/index.html" "$root/index.html.new"
     mv "$root/index.html.new" "$root/index.html"
+    chown -R --reference="$root" "$root"
     # Open pages may still load files of the previous version, so those stay for a while
     if [ -d "$root/assets" ]; then find "$root/assets" -type f -mtime +30 -delete; fi
     echo "Frontend is installed"
