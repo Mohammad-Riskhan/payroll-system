@@ -52,7 +52,7 @@ const AppLayout = ({ children }) => {
     <div className="app-container">
       <Sidebar />
       <div className="main-content">
-        <Navbar currentPeriod="2026-10" />
+        <Navbar />
         <main>{children}</main>
       </div>
     </div>

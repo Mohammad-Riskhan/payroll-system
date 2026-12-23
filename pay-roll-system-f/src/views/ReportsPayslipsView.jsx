@@ -4,6 +4,7 @@ import { payrollApi } from '../api/payrollApi';
 import { downloadBankCsv } from '../utils/downloadBankCsv';
 import { useAuth } from '../context/AuthContext';
 import { Modal } from '../components/Modal';
+import { currentPeriod, payPeriods } from '../utils/periods';
 import { PayslipSheet } from '../components/PayslipSheet';
 import {
   FileSpreadsheet,
@@ -20,7 +21,7 @@ import {
 
 export const ReportsPayslipsView = () => {
   const { hasRole } = useAuth();
-  const [periodCode, setPeriodCode] = useState('2026-10');
+  const [periodCode, setPeriodCode] = useState(currentPeriod());
   const [activeTab, setActiveTab] = useState('epf-cform');
   const [epfReport, setEpfReport] = useState(null);
   const [payslips, setPayslips] = useState([]);
@@ -94,8 +95,9 @@ export const ReportsPayslipsView = () => {
               className="mono font-semibold"
               style={{ background: 'transparent', border: 'none', color: '#fff', fontSize: '0.9rem', outline: 'none', cursor: 'pointer' }}
             >
-              <option value="2026-10" style={{ background: '#1e293b' }}>2026-10</option>
-              <option value="2026-09" style={{ background: '#1e293b' }}>2026-09</option>
+              {payPeriods(periodCode).map((p) => (
+                <option key={p} value={p} style={{ background: '#1e293b' }}>{p}</option>
+              ))}
             </select>
           </div>
 

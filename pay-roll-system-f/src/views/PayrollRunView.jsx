@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { payrollApi } from '../api/payrollApi';
 import { reportApi } from '../api/reportApi';
 import { downloadBankCsv } from '../utils/downloadBankCsv';
 import { useAuth } from '../context/AuthContext';
 import { Modal } from '../components/Modal';
+import { currentPeriod, payPeriods } from '../utils/periods';
 import { PayslipSheet } from '../components/PayslipSheet';
 import {
   Calculator,
@@ -21,7 +23,8 @@ import {
 
 export const PayrollRunView = () => {
   const { hasRole } = useAuth();
-  const [periodCode, setPeriodCode] = useState('2026-10');
+  const location = useLocation();
+  const [periodCode, setPeriodCode] = useState(location.state?.period || currentPeriod());
   const [payrollRun, setPayrollRun] = useState(null);
   const [runLines, setRunLines] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -160,9 +163,9 @@ export const PayrollRunView = () => {
               className="mono font-semibold"
               style={{ background: 'transparent', border: 'none', color: '#fff', fontSize: '0.9rem', outline: 'none', cursor: 'pointer' }}
             >
-              <option value="2026-10" style={{ background: '#1e293b' }}>2026-10 (Current)</option>
-              <option value="2026-09" style={{ background: '#1e293b' }}>2026-09 (Previous)</option>
-              <option value="2026-11" style={{ background: '#1e293b' }}>2026-11 (Next Period)</option>
+              {payPeriods(periodCode).map((p) => (
+                <option key={p} value={p} style={{ background: '#1e293b' }}>{p}</option>
+              ))}
             </select>
           </div>
 

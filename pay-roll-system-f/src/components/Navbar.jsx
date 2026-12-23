@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useCompany } from '../utils/useCompany';
+import { currentPeriod } from '../utils/periods';
 import { DEMO_ACCOUNTS, DEMO_PASSWORD } from '../config/demoAccounts';
 import { Building2, Calendar, Shield, UserCircle, RefreshCw } from 'lucide-react';
 
-export const Navbar = ({ currentPeriod = '2026-10' }) => {
+export const Navbar = () => {
   const { user, login } = useAuth();
   const company = useCompany();
   const [switching, setSwitching] = useState(false);
@@ -34,7 +35,7 @@ export const Navbar = ({ currentPeriod = '2026-10' }) => {
       <div className="nav-actions">
         <div className="period-pill">
           <Calendar size={14} />
-          <span>Pay Period: {currentPeriod}</span>
+          <span>Pay Period: {currentPeriod()}</span>
         </div>
 
         {/* Quick Demo Role Switcher (development only) */}

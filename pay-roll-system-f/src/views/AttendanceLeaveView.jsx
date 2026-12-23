@@ -4,6 +4,7 @@ import { leaveApi } from '../api/leaveApi';
 import { employeeApi } from '../api/employeeApi';
 import { useAuth } from '../context/AuthContext';
 import { Modal } from '../components/Modal';
+import { currentPeriod, payPeriods } from '../utils/periods';
 import {
   CalendarCheck2,
   Clock,
@@ -19,7 +20,7 @@ import {
 export const AttendanceLeaveView = () => {
   const { user, hasRole } = useAuth();
   const [activeTab, setActiveTab] = useState('attendance');
-  const [payPeriod, setPayPeriod] = useState('2026-10');
+  const [payPeriod, setPayPeriod] = useState(currentPeriod());
   const [employees, setEmployees] = useState([]);
   const [attendanceList, setAttendanceList] = useState([]);
   const [overtimeList, setOvertimeList] = useState([]);
@@ -167,8 +168,9 @@ export const AttendanceLeaveView = () => {
               className="mono font-semibold"
               style={{ background: 'transparent', border: 'none', color: '#fff', fontSize: '0.9rem', outline: 'none', cursor: 'pointer' }}
             >
-              <option value="2026-10" style={{ background: '#1e293b' }}>2026-10</option>
-              <option value="2026-09" style={{ background: '#1e293b' }}>2026-09</option>
+              {payPeriods(payPeriod).map((p) => (
+                <option key={p} value={p} style={{ background: '#1e293b' }}>{p}</option>
+              ))}
             </select>
           </div>
 

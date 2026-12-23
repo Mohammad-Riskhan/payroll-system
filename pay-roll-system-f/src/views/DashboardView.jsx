@@ -5,6 +5,7 @@ import { payrollApi } from '../api/payrollApi';
 import { employeeApi } from '../api/employeeApi';
 import { reportApi } from '../api/reportApi';
 import { useCompany } from '../utils/useCompany';
+import { currentPeriod } from '../utils/periods';
 import { StatCard } from '../components/StatCard';
 import {
   Users,
@@ -32,7 +33,9 @@ export const DashboardView = () => {
   const [allRuns, setAllRuns] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  const activePeriod = '2026-10';
+  // The payroll shown: this month's, or the newest one while this month has none
+  const activePeriod = currentPeriod();
+  const shownPeriod = currentRun?.periodCode || activePeriod;
 
   useEffect(() => {
     fetchDashboardData();
@@ -50,12 +53,13 @@ export const DashboardView = () => {
       const runs = runsRes.data || [];
       setAllRuns(runs);
 
-      const latest = runs.find(r => r.periodCode === activePeriod) || runs[0];
+      const latest = runs.find(r => r.periodCode === activePeriod)
+        || [...runs].sort((a, b) => b.periodCode.localeCompare(a.periodCode))[0];
       setCurrentRun(latest);
 
       if (latest) {
         try {
-          const epfRes = await reportApi.getEPFCForm(activePeriod);
+          const epfRes = await reportApi.getEPFCForm(latest.periodCode);
           setEpfSummary(epfRes.data);
         } catch {
           // No calculated run yet
@@ -132,7 +136,7 @@ export const DashboardView = () => {
         />
 
         <StatCard
-          label={`Period Gross (${activePeriod})`}
+          label={`Period Gross (${shownPeriod})`}
           value={formatLKR(currentRun?.totalGross)}
           sub="Basic + Allowances + OT"
           icon={Coins}
@@ -140,7 +144,7 @@ export const DashboardView = () => {
         />
 
         <StatCard
-          label={`Net Pay Liability (${activePeriod})`}
+          label={`Net Pay Liability (${shownPeriod})`}
           value={formatLKR(currentRun?.totalNet)}
           sub="Direct Bank Payout"
           icon={TrendingUp}
@@ -149,7 +153,7 @@ export const DashboardView = () => {
 
         <StatCard
           label="Total EPF (20% Combined)"
-          value={formatLKR(epfSummary?.grandTotalContribution || (currentRun?.totalGross ? currentRun.totalGross * 0.20 : 0))}
+          value={formatLKR(epfSummary?.grandTotalContribution)}
           sub="8% Employee + 12% Employer"
           icon={Scale}
           color="amber"
@@ -219,7 +223,7 @@ export const DashboardView = () => {
             <div>
               <div className="card-title">
                 <Calculator size={20} color="#6366f1" />
-                <span>Payroll Execution Hub ({activePeriod})</span>
+                <span>Payroll Execution Hub ({shownPeriod})</span>
               </div>
               <div className="card-subtitle">Monthly engine calculation & lock status</div>
             </div>
@@ -324,7 +328,7 @@ export const DashboardView = () => {
                     </td>
                     <td>
                       <button
-                        onClick={() => navigate('/payroll')}
+                        onClick={() => navigate('/payroll', { state: { period: run.periodCode } })}
                         className="btn btn-secondary btn-sm"
                       >
                         Inspect Lines
