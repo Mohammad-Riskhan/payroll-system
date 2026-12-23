@@ -14,5 +14,8 @@ public interface PayrollPeriodRepository extends JpaRepository<PayrollPeriod, Lo
     /** Waits for other changes to the same record, then reads its latest state. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<PayrollPeriod> findWithLockByPeriodCode(String periodCode);
+    /** Waits for other changes to the same record, then reads its latest state. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<PayrollPeriod> findWithLockById(Long id);
     Boolean existsByPeriodCode(String periodCode);
 }
