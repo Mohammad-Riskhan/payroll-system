@@ -6,11 +6,11 @@ Installs the backend as the systemd service `payroll` on port 8081, behind Nginx
 
 ```
 java -version          # 17
-free -h                # the service may use about 800 MB
+free -h                # the service may use up to 750 MB
 sudo ss -ltnp          # nothing may be listening on 8081 yet
 ```
 
-If memory is short, add swap or lower `-Xmx512m` in `payroll.service` first. A full server can stop the other applications too.
+If memory is short, add swap or lower `-Xmx384m` in `payroll.service` first. A full server can stop the other applications too.
 
 ## 2. Build and upload
 
@@ -58,7 +58,7 @@ Skip this if the database is not on this server or its user already exists; put 
 ```
 sudo bash <<'EOF'
 password=$(sed -n 's/^DB_PASSWORD=//p' /etc/payroll.env)
-mysql <<SQL
+mysql <<SQL      # if root has a password: mysql -u root -p <<SQL
 CREATE DATABASE IF NOT EXISTS payroll;
 CREATE USER IF NOT EXISTS 'payroll'@'localhost' IDENTIFIED BY '$password';
 GRANT ALL PRIVILEGES ON payroll.* TO 'payroll'@'localhost';
