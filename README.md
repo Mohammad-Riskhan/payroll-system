@@ -30,7 +30,7 @@ You need Java 17, Node.js 20.19+ or 22.12+, and MySQL 8.
 
 ### Demo accounts
 
-The first start creates `admin`, `hrmanager`, `payrollofficer`, `accountant`, `deptmanager` and `employee`, all with the password `Admin@123`. The login page offers them only on the development server. The public site offers only `employee`, with the password in `pay-roll-system-f/.env.production`; remove that line to stop it.
+The first start creates `admin`, `hrmanager`, `payrollofficer`, `accountant`, `deptmanager` and `employee`, all with the password `Admin@123`. The login page offers them only on the development server. The public site offers `admin`, with full access for every visitor and the password in `pay-roll-system-f/.env.production`; remove that line to stop it.
 
 **Before real use**, set `ADMIN_INITIAL_PASSWORD` to replace the password of `admin`, and disable the other demo accounts (`is_active = 0` in the `users` table).
 
