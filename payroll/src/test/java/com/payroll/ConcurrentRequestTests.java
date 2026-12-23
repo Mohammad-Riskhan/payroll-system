@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -46,14 +47,18 @@ class ConcurrentRequestTests extends IntegrationTestBase {
     }
 
     private List<Integer> sendTogether(String username, HttpMethod method, String path, String body) throws Exception {
-        ExecutorService pool = Executors.newFixedThreadPool(REQUESTS);
+        return runTogether(Collections.nCopies(REQUESTS, () -> send(username, method, path, body).getStatus()));
+    }
+
+    private List<Integer> runTogether(List<Callable<Integer>> requests) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(requests.size());
         CountDownLatch start = new CountDownLatch(1);
         try {
             List<Future<Integer>> pending = new ArrayList<>();
-            for (int i = 0; i < REQUESTS; i++) {
+            for (Callable<Integer> request : requests) {
                 pending.add(pool.submit(() -> {
                     start.await();
-                    return send(username, method, path, body).getStatus();
+                    return request.call();
                 }));
             }
             start.countDown();
@@ -75,6 +80,7 @@ class ConcurrentRequestTests extends IntegrationTestBase {
     void removeTestData() {
         jdbc.update("DELETE FROM leave_requests WHERE start_date >= '2031-01-01'");
         jdbc.update("DELETE FROM leave_balances WHERE year = 2031");
+        jdbc.update("DELETE FROM loan_installments WHERE pay_period LIKE '2031-%'");
         jdbc.update("DELETE i FROM payslip_items i JOIN payslips p ON p.id = i.payslip_id WHERE p.pay_period LIKE '2031-%'");
         jdbc.update("DELETE FROM payslips WHERE pay_period LIKE '2031-%'");
         jdbc.update("DELETE l FROM payroll_run_lines l JOIN payroll_runs r ON r.id = l.payroll_run_id "
@@ -118,5 +124,23 @@ class ConcurrentRequestTests extends IntegrationTestBase {
         assertTrue(statuses.stream().allMatch(s -> s == 200 || s == 409), statuses.toString());
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM (SELECT 1 FROM payslips WHERE pay_period = '2031-01' "
                 + "GROUP BY emp_id HAVING COUNT(*) > 1) duplicates", Integer.class));
+    }
+
+    @Test
+    @DisplayName("Locking a payroll while it is being recalculated does not deadlock")
+    void lockAndCalculateDoNotDeadlock() throws Exception {
+        for (int month = 1; month <= 5; month++) {
+            String request = "{'periodCode':'2031-0" + month + "'}";
+            long run = body(send("payrollofficer", HttpMethod.POST, "/payroll/calculate", request)).path("id").asLong();
+            Callable<Integer> calculate = () -> send("payrollofficer", HttpMethod.POST, "/payroll/calculate", request).getStatus();
+            Callable<Integer> lock = () -> send("payrollofficer", HttpMethod.POST, "/payroll/" + run + "/lock", null).getStatus();
+
+            List<Integer> statuses = runTogether(List.of(calculate, lock, calculate, calculate));
+
+            assertEquals(200, statuses.get(1), statuses.toString());
+            // A calculation that comes after the lock is refused
+            assertTrue(statuses.stream().allMatch(s -> s == 200 || s == 400), statuses.toString());
+            assertEquals("LOCKED", body(send("payrollofficer", HttpMethod.GET, "/payroll/runs/" + run, null)).path("status").asText());
+        }
     }
 }
