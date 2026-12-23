@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { statutoryRuleApi } from '../api/statutoryRuleApi';
 import { organizationApi } from '../api/organizationApi';
 import { useAuth } from '../context/AuthContext';
@@ -12,8 +12,6 @@ import {
   AlertCircle,
   FileCode2,
   Calendar,
-  Layers,
-  Info,
   Briefcase
 } from 'lucide-react';
 
@@ -42,10 +40,6 @@ export const StatutoryRulesView = () => {
     description: '',
   });
 
-  useEffect(() => {
-    loadAllData();
-  }, []);
-
   const loadAllData = async () => {
     setLoading(true);
     try {
@@ -61,6 +55,11 @@ export const StatutoryRulesView = () => {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- shows the loading state while fetching
+    loadAllData();
+  }, []);
 
   const handleOpenEdit = (rule) => {
     setEditingRule(rule);

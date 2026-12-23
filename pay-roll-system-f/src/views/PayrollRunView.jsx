@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { payrollApi } from '../api/payrollApi';
 import { reportApi } from '../api/reportApi';
@@ -16,8 +16,6 @@ import {
   CheckCircle2,
   AlertTriangle,
   FileText,
-  DollarSign,
-  Shield,
   Building,
   RefreshCw
 } from 'lucide-react';
@@ -37,10 +35,6 @@ export const PayrollRunView = () => {
   const [selectedPayslip, setSelectedPayslip] = useState(null);
   const [isPayslipOpen, setIsPayslipOpen] = useState(false);
   const [payslipLoading, setPayslipLoading] = useState(false);
-
-  useEffect(() => {
-    loadPayrollData(periodCode);
-  }, [periodCode]);
 
   const loadPayrollData = async (period) => {
     setLoading(true);
@@ -67,6 +61,12 @@ export const PayrollRunView = () => {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- shows the loading state while fetching
+    loadPayrollData(periodCode);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the loader is new on every render; only the period matters
+  }, [periodCode]);
 
   const handleCalculatePayroll = async () => {
     setLoading(true);
@@ -162,6 +162,7 @@ export const PayrollRunView = () => {
             <select
               value={periodCode}
               onChange={(e) => setPeriodCode(e.target.value)}
+              disabled={loading}
               className="mono font-semibold"
               style={{ background: 'transparent', border: 'none', color: '#fff', fontSize: '0.9rem', outline: 'none', cursor: 'pointer' }}
             >

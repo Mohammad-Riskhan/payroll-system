@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { payrollApi } from '../api/payrollApi';
@@ -19,9 +19,7 @@ import {
   Lock,
   ArrowRight,
   Scale,
-  Percent,
-  CheckCircle2,
-  Building
+  CheckCircle2
 } from 'lucide-react';
 
 export const DashboardView = () => {
@@ -40,10 +38,6 @@ export const DashboardView = () => {
   // The payroll shown: this month's, or the newest one while this month has none
   const activePeriod = currentPeriod();
   const shownPeriod = currentRun?.periodCode || activePeriod;
-
-  useEffect(() => {
-    fetchDashboardData();
-  }, []);
 
   const fetchDashboardData = async () => {
     try {
@@ -68,6 +62,12 @@ export const DashboardView = () => {
       setError(errorMessage(err, 'Failed to load the dashboard.'));
     }
   };
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- shows the loading state while fetching
+    fetchDashboardData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the loader is new on every render; load once
+  }, []);
 
   const formatLKR = (amount) => {
     if (amount === undefined || amount === null) return 'LKR 0.00';

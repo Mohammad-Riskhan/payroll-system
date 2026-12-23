@@ -1,14 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { auditLogApi } from '../api/auditLogApi';
 import { errorMessage } from '../utils/apiError';
 import {
-  Search,
-  History,
   Database,
   Lock,
   User,
-  Clock,
-  Layers,
   RefreshCw
 } from 'lucide-react';
 
@@ -17,10 +13,6 @@ export const AuditLogsView = () => {
   const [selectedEntity, setSelectedEntity] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-
-  useEffect(() => {
-    loadLogs(selectedEntity);
-  }, [selectedEntity]);
 
   const loadLogs = async (entity) => {
     setLoading(true);
@@ -34,6 +26,11 @@ export const AuditLogsView = () => {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- shows the loading state while fetching
+    loadLogs(selectedEntity);
+  }, [selectedEntity]);
 
   return (
     <div className="page-body">
