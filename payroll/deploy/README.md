@@ -148,4 +148,4 @@ curl -s -o /dev/null -w '%{http_code}\n' -X OPTIONS https://payrollbk.riskhan.me
 
 ## Updating
 
-Back up the database, upload the new JAR, repeat its `install` line from step 3 and run `sudo systemctl restart payroll`.
+[CI-CD.md](CI-CD.md) describes automatic updates. By hand: back up the database, upload the new JAR, repeat its `install` line from step 3 and run `sudo systemctl restart payroll`.
