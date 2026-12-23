@@ -59,6 +59,24 @@ class LockedRecordsTests extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("Attendance and overtime of a locked period cannot be changed")
+    void attendanceOfLockedPeriodIsFrozen() throws Exception {
+        String attendance = "{'empId':" + employeeId("EMP001") + ",'payPeriod':'%s','workedDays':20,'noPayDays':2}";
+        String overtime = "{'empId':" + employeeId("EMP001") + ",'payPeriod':'%s','otHours':10,'otAmount':999999}";
+        lock(calculate("2026-10"));
+
+        post("hrmanager", "/attendance", attendance.formatted("2026-10")).andExpect(status().isBadRequest());
+        post("hrmanager", "/attendance/overtime", overtime.formatted("2026-10")).andExpect(status().isBadRequest());
+        post("hrmanager", "/attendance", attendance.formatted("2026-13")).andExpect(status().isBadRequest());
+        post("hrmanager", "/attendance", attendance.formatted("2026-11")).andExpect(status().is2xxSuccessful());
+
+        // 350,000 / 240 * 1.5 * 10; an amount sent by the client is ignored
+        JsonNode recorded = data(post("hrmanager", "/attendance/overtime", overtime.formatted("2026-11"))
+                .andExpect(status().is2xxSuccessful()));
+        assertAmount("21875", recorded, "otAmount");
+    }
+
+    @Test
     @DisplayName("The EPF return reports the recorded contributions, not figures derived from fixed rates")
     void epfReturnUsesRecordedContributions() throws Exception {
         jdbc.update("UPDATE statutory_rules SET rate_or_slab_value = 13 WHERE rule_type = 'EPF_EMPLOYER_RATE'");

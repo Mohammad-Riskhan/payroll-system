@@ -96,7 +96,7 @@ export const AttendanceLeaveView = () => {
       setIsAttendanceModalOpen(false);
       loadAllData();
     } catch (err) {
-      setFeedback({ type: 'error', text: 'Failed to record attendance.' });
+      setFeedback({ type: 'error', text: err.response?.data?.message || 'Failed to record attendance.' });
     }
   };
 
@@ -112,7 +112,7 @@ export const AttendanceLeaveView = () => {
       setIsOtModalOpen(false);
       loadAllData();
     } catch (err) {
-      setFeedback({ type: 'error', text: 'Failed to log overtime.' });
+      setFeedback({ type: 'error', text: err.response?.data?.message || 'Failed to log overtime.' });
     }
   };
 
