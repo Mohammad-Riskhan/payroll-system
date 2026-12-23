@@ -20,6 +20,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -91,13 +92,20 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
         }
         payrollRun = payrollRunRepository.save(payrollRun);
 
-        List<Employee> employees = employeeRepository.findAll();
+        // Only people employed for at least one day of the period
+        List<Employee> employees = employeeRepository.findAll().stream()
+                .filter(e -> employedDays(e, period) > 0)
+                .toList();
+        int periodDays = period.getEndDate().getDayOfMonth();
         BigDecimal runTotalGross = BigDecimal.ZERO;
         BigDecimal runTotalNet = BigDecimal.ZERO;
 
         for (Employee emp : employees) {
-            BigDecimal basicSalary = emp.getBasicSalary();
-            if (basicSalary == null) basicSalary = BigDecimal.ZERO;
+            BigDecimal fullBasicSalary = emp.getBasicSalary() != null ? emp.getBasicSalary() : BigDecimal.ZERO;
+
+            // Joiners and leavers are paid for the calendar days they were employed
+            int employedDays = employedDays(emp, period);
+            BigDecimal basicSalary = prorate(fullBasicSalary, employedDays, periodDays);
 
             // Attendance & No Pay
             Attendance attendance = attendanceRepository.findByEmployeeIdAndPayPeriod(emp.getId(), periodCode)
@@ -106,7 +114,8 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
                     ? attendance.getNoPayDays()
                     : BigDecimal.ZERO;
 
-            BigDecimal noPayDeduction = strategy.calculateNoPayDeduction(basicSalary, noPayDays, 22, effectiveDate);
+            BigDecimal noPayDeduction = strategy.calculateNoPayDeduction(fullBasicSalary, noPayDays, 22, effectiveDate)
+                    .min(basicSalary);
 
             // Overtime
             Overtime overtime = overtimeRepository.findByEmployeeIdAndPayPeriod(emp.getId(), periodCode)
@@ -115,7 +124,7 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
                     ? overtime.getOtHours()
                     : BigDecimal.ZERO;
 
-            BigDecimal otAmount = strategy.calculateOvertime(basicSalary, otHours, effectiveDate);
+            BigDecimal otAmount = strategy.calculateOvertime(fullBasicSalary, otHours, effectiveDate);
             if (overtime != null) {
                 overtime.setOtAmount(otAmount);
                 overtimeRepository.save(overtime);
@@ -134,7 +143,9 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
 
             // Add Basic Salary Item
             payslipItems.add(PayslipItem.builder()
-                    .componentName("Basic Salary")
+                    .componentName(employedDays == periodDays
+                            ? "Basic Salary"
+                            : "Basic Salary (" + employedDays + " of " + periodDays + " days)")
                     .type("EARNING")
                     .amount(basicSalary)
                     .build());
@@ -144,6 +155,7 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
                 BigDecimal amount = sc.getAmount();
 
                 if ("EARNING".equalsIgnoreCase(comp.getType())) {
+                    amount = prorate(amount, employedDays, periodDays);
                     allowances = allowances.add(amount);
                     if (Boolean.TRUE.equals(comp.getIsEpfLiable())) {
                         allowancesEpfLiable = allowancesEpfLiable.add(amount);
@@ -432,6 +444,19 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
                         .createdAt(b.getCreatedAt())
                         .build())
                 .collect(Collectors.toList());
+    }
+
+    private int employedDays(Employee emp, PayrollPeriod period) {
+        LocalDate from = emp.getJoinedDate().isAfter(period.getStartDate()) ? emp.getJoinedDate() : period.getStartDate();
+        LocalDate to = emp.getLeftDate() != null && emp.getLeftDate().isBefore(period.getEndDate())
+                ? emp.getLeftDate() : period.getEndDate();
+        return (int) Math.max(0, ChronoUnit.DAYS.between(from, to) + 1);
+    }
+
+    private BigDecimal prorate(BigDecimal amount, int employedDays, int periodDays) {
+        return employedDays == periodDays ? amount
+                : amount.multiply(BigDecimal.valueOf(employedDays))
+                        .divide(BigDecimal.valueOf(periodDays), 2, RoundingMode.HALF_UP);
     }
 
     private PayrollRunResponse mapToRunResponse(PayrollRun run, int empCount) {

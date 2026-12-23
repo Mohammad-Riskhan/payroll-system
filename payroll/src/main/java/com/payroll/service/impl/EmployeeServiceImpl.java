@@ -13,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -132,11 +133,24 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     @Override
     @Transactional
-    public void deleteEmployee(Long id) {
-        if (!employeeRepository.existsById(id)) {
-            throw new ResourceNotFoundException("Employee not found with id: " + id);
+    public EmployeeResponse deactivateEmployee(Long id, LocalDate leftDate) {
+        Employee employee = employeeRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Employee not found with id: " + id));
+        LocalDate lastDay = leftDate != null ? leftDate : LocalDate.now();
+        if (lastDay.isBefore(employee.getJoinedDate())) {
+            throw new BadRequestException("Last working day cannot be before the joined date");
         }
-        employeeRepository.deleteById(id);
+        employee.setLeftDate(lastDay);
+        return mapToResponse(employeeRepository.save(employee));
+    }
+
+    @Override
+    @Transactional
+    public EmployeeResponse reactivateEmployee(Long id) {
+        Employee employee = employeeRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Employee not found with id: " + id));
+        employee.setLeftDate(null);
+        return mapToResponse(employeeRepository.save(employee));
     }
 
     @Override
@@ -210,6 +224,8 @@ public class EmployeeServiceImpl implements EmployeeService {
                 .lastName(emp.getLastName())
                 .nic(emp.getNic())
                 .joinedDate(emp.getJoinedDate())
+                .leftDate(emp.getLeftDate())
+                .active(emp.getLeftDate() == null || !emp.getLeftDate().isBefore(LocalDate.now()))
                 .departmentId(emp.getDepartment() != null ? emp.getDepartment().getId() : null)
                 .departmentName(emp.getDepartment() != null ? emp.getDepartment().getName() : "")
                 .designationId(emp.getDesignation() != null ? emp.getDesignation().getId() : null)

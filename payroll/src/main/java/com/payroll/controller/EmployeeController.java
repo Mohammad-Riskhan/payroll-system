@@ -7,11 +7,13 @@ import com.payroll.dto.EmployeeSalaryComponentDto;
 import com.payroll.service.EmployeeService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
 import java.util.List;
 
 @RestController
@@ -52,9 +54,18 @@ public class EmployeeController {
 
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
-    public ResponseEntity<ApiResponse<Void>> deleteEmployee(@PathVariable Long id) {
-        employeeService.deleteEmployee(id);
-        return ResponseEntity.ok(ApiResponse.success("Employee deleted successfully", null));
+    public ResponseEntity<ApiResponse<EmployeeResponse>> deactivateEmployee(
+            @PathVariable Long id,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate leftDate) {
+        return ResponseEntity.ok(ApiResponse.success("Employee deactivated successfully",
+                employeeService.deactivateEmployee(id, leftDate)));
+    }
+
+    @PostMapping("/{id}/reactivate")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    public ResponseEntity<ApiResponse<EmployeeResponse>> reactivateEmployee(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success("Employee reactivated successfully",
+                employeeService.reactivateEmployee(id)));
     }
 
     @GetMapping("/{id}/salary-components")

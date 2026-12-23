@@ -3,10 +3,13 @@ package com.payroll;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpMethod;
 
 import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class PayrollCalculationTests extends IntegrationTestBase {
@@ -50,6 +53,37 @@ class PayrollCalculationTests extends IntegrationTestBase {
 
         // One-off: the adjustment ends with its month
         assertAmount("385000.00", line(calculate("2026-11"), "EMP001"), "grossEarnings");
+    }
+
+    @Test
+    @DisplayName("Joiners and leavers are paid only for the days they were employed")
+    void joinersAndLeavers() throws Exception {
+        jdbc.update("UPDATE employees SET joined_date = '2026-10-17' WHERE emp_no = 'EMP002'"); // 15 of 31 days
+        jdbc.update("UPDATE employees SET joined_date = '2026-11-01' WHERE emp_no = 'EMP003'");
+        call("admin", HttpMethod.DELETE, "/employees/" + employeeId("EMP001") + "?leftDate=2026-10-31", null)
+                .andExpect(status().isOk());
+
+        long october = calculate("2026-10");
+        // 180,000 + 10,000 + 15,000 at 15/31, each payslip line rounded: 87,096.77 + 4,838.71 + 7,258.06
+        assertAmount("99193.54", line(october, "EMP002"), "grossEarnings");
+        assertTrue(line(october, "EMP003").isMissingNode(), "not yet joined");
+        assertAmount("385000.00", line(october, "EMP001"), "grossEarnings"); // left on the last day
+
+        long november = calculate("2026-11");
+        assertTrue(line(november, "EMP001").isMissingNode(), "already left");
+        assertAmount("230000.00", line(november, "EMP003"), "grossEarnings");
+    }
+
+    @Test
+    @DisplayName("Deactivating keeps the employee and can be undone")
+    void deactivateAndReactivate() throws Exception {
+        String path = "/employees/" + employeeId("EMP001");
+        call("hrmanager", HttpMethod.DELETE, path, null).andExpect(status().isForbidden());
+        call("admin", HttpMethod.DELETE, path + "?leftDate=2020-01-01", null).andExpect(status().isBadRequest());
+        call("admin", HttpMethod.DELETE, path + "?leftDate=2026-06-30", null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.active").value(false));
+        post("admin", path + "/reactivate", null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.active").value(true));
     }
 
     @Test

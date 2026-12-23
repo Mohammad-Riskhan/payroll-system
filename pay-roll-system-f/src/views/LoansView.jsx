@@ -42,7 +42,7 @@ export const LoansView = () => {
         employeeApi.getAll(),
       ]);
       setLoans(loanRes.data || []);
-      setEmployees(empRes.data || []);
+      setEmployees((empRes.data || []).filter(e => e.active));
       if (empRes.data?.length > 0) {
         setLoanForm(prev => ({ ...prev, empId: empRes.data[0].id }));
       }
