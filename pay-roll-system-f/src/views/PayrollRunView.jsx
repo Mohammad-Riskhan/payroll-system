@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { payrollApi } from '../api/payrollApi';
 import { reportApi } from '../api/reportApi';
+import { downloadBankCsv } from '../utils/downloadBankCsv';
 import { useAuth } from '../context/AuthContext';
 import { Modal } from '../components/Modal';
 import {
@@ -103,6 +104,14 @@ export const PayrollRunView = () => {
     }
   };
 
+  const handleDownloadCsv = async () => {
+    try {
+      await downloadBankCsv(payrollRun.id);
+    } catch (err) {
+      setFeedback({ type: 'error', text: err.message });
+    }
+  };
+
   const handleViewPayslip = async (empId) => {
     setPayslipLoading(true);
     setIsPayslipOpen(true);
@@ -173,16 +182,11 @@ export const PayrollRunView = () => {
             </button>
           )}
 
-          {payrollRun && (
-            <a
-              href={reportApi.downloadBankTransferCsvUrl(payrollRun.id)}
-              className="btn btn-secondary"
-              target="_blank"
-              rel="noreferrer"
-            >
+          {payrollRun && (hasRole('PAYROLL_OFFICER') || hasRole('ACCOUNTANT')) && (
+            <button onClick={handleDownloadCsv} className="btn btn-secondary">
               <Download size={18} />
               <span>Download Bank CSV</span>
-            </a>
+            </button>
           )}
         </div>
       </div>

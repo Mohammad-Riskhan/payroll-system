@@ -16,13 +16,15 @@ import java.time.LocalDate;
 @AllArgsConstructor
 public class EmployeeSalaryComponentDto {
     private Long id;
-    @NotNull(message = "Employee ID is required")
+    /** Taken from the URL, so it is not required in the request body. */
     private Long empId;
     @NotNull(message = "Component ID is required")
     private Long componentId;
     private String componentCode;
     private String componentName;
     private String componentType;
+    private Boolean isTaxable;
+    private Boolean isEpfLiable;
     @NotNull(message = "Amount is required")
     @DecimalMin(value = "0.00", message = "Amount must be non-negative")
     private BigDecimal amount;
