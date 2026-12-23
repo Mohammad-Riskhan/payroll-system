@@ -146,6 +146,8 @@ public class EmployeeServiceImpl implements EmployeeService {
                         .componentCode(c.getComponent().getCode())
                         .componentName(c.getComponent().getName())
                         .componentType(c.getComponent().getType())
+                        .isTaxable(c.getComponent().getIsTaxable())
+                        .isEpfLiable(c.getComponent().getIsEpfLiable())
                         .amount(c.getAmount())
                         .effectiveFrom(c.getEffectiveFrom())
                         .effectiveTo(c.getEffectiveTo())
@@ -174,6 +176,8 @@ public class EmployeeServiceImpl implements EmployeeService {
         dto.setComponentCode(payComponent.getCode());
         dto.setComponentName(payComponent.getName());
         dto.setComponentType(payComponent.getType());
+        dto.setIsTaxable(payComponent.getIsTaxable());
+        dto.setIsEpfLiable(payComponent.getIsEpfLiable());
         return dto;
     }
 
