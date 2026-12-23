@@ -33,6 +33,11 @@ public class User extends AuditableEntity {
     @Builder.Default
     private Boolean isActive = true;
 
+    /** Set for employees with self-service access; null for back-office accounts. */
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "employee_id", unique = true)
+    private Employee employee;
+
     @ManyToMany(fetch = FetchType.EAGER)
     @JoinTable(
             name = "user_roles",

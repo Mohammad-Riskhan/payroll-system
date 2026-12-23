@@ -8,6 +8,8 @@ import com.payroll.repository.UserRepository;
 import com.payroll.service.AuditLogService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,7 +28,7 @@ public class AuditLogServiceImpl implements AuditLogService {
     @Override
     @Transactional(readOnly = true)
     public List<AuditLogDto> getRecentLogs() {
-        return auditLogRepository.findTop50ByOrderByTimestampDesc().stream()
+        return auditLogRepository.findTop50ByOrderByIdDesc().stream()
                 .map(this::mapToDto)
                 .collect(Collectors.toList());
     }
@@ -34,18 +36,17 @@ public class AuditLogServiceImpl implements AuditLogService {
     @Override
     @Transactional(readOnly = true)
     public List<AuditLogDto> getLogsByEntity(String entityName) {
-        return auditLogRepository.findByEntityNameOrderByTimestampDesc(entityName).stream()
+        return auditLogRepository.findTop50ByEntityNameOrderByIdDesc(entityName).stream()
                 .map(this::mapToDto)
                 .collect(Collectors.toList());
     }
 
     @Override
     @Transactional
-    public void logAction(String username, String action, String entityName, Long entityId) {
-        User user = null;
-        if (username != null) {
-            user = userRepository.findByUsername(username).orElse(null);
-        }
+    public void logAction(String action, String entityName, Long entityId) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        String username = authentication != null ? authentication.getName() : null;
+        User user = username != null ? userRepository.findByUsername(username).orElse(null) : null;
 
         AuditLog logEntry = AuditLog.builder()
                 .user(user)

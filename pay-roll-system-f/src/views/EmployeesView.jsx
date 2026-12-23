@@ -1,17 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { employeeApi } from '../api/employeeApi';
 import { organizationApi } from '../api/organizationApi';
 import { useAuth } from '../context/AuthContext';
 import { Modal } from '../components/Modal';
+import { errorMessage } from '../utils/apiError';
 import {
-  Users,
   UserPlus,
+  UserCheck,
+  UserX,
   Search,
-  Building,
-  Briefcase,
-  DollarSign,
   CreditCard,
   Edit2,
+  KeyRound,
   Trash2,
   Sliders,
   Plus,
@@ -41,8 +41,8 @@ export const EmployeesView = () => {
     departmentId: '',
     designationId: '',
     basicSalary: '',
-    bankName: 'Commercial Bank of Ceylon',
-    branchName: 'Colombo Corporate',
+    bankName: '',
+    branchName: '',
     accountNo: '',
   });
 
@@ -54,13 +54,15 @@ export const EmployeesView = () => {
     componentId: '',
     amount: '',
     effectiveFrom: new Date().toISOString().split('T')[0],
+    effectiveTo: '',
   });
 
-  const [feedback, setFeedback] = useState(null);
+  // Self-service Login Modal State
+  const [loginEmp, setLoginEmp] = useState(null);
+  const [loginForm, setLoginForm] = useState({ username: '', email: '', password: '' });
+  const [loginError, setLoginError] = useState('');
 
-  useEffect(() => {
-    fetchInitialData();
-  }, []);
+  const [feedback, setFeedback] = useState(null);
 
   const fetchInitialData = async () => {
     setLoading(true);
@@ -82,26 +84,36 @@ export const EmployeesView = () => {
         setFormData(prev => ({ ...prev, designationId: desigRes.data[0].id }));
       }
     } catch (err) {
-      console.error('Failed to load employee data', err);
+      setFeedback({ type: 'error', text: errorMessage(err, 'Failed to load employees.') });
     } finally {
       setLoading(false);
     }
   };
 
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- shows the loading state while fetching
+    fetchInitialData();
+  }, []);
+
+  const nextEmpNo = () => {
+    const numbers = employees.map((emp) => Number(/^EMP(\d+)$/.exec(emp.empNo)?.[1] || 0));
+    return `EMP${String(Math.max(0, ...numbers) + 1).padStart(3, '0')}`;
+  };
+
   const handleOpenAddModal = () => {
     setEditingEmp(null);
     setFormData({
-      empNo: `EMP00${employees.length + 1}`,
+      empNo: nextEmpNo(),
       firstName: '',
       lastName: '',
       nic: '',
       joinedDate: new Date().toISOString().split('T')[0],
       departmentId: departments[0]?.id || '',
       designationId: designations[0]?.id || '',
-      basicSalary: '150000.00',
-      bankName: 'Commercial Bank of Ceylon',
-      branchName: 'Colombo Corporate',
-      accountNo: '800' + Math.floor(1000000 + Math.random() * 9000000),
+      basicSalary: '',
+      bankName: '',
+      branchName: '',
+      accountNo: '',
     });
     setIsModalOpen(true);
   };
@@ -118,9 +130,9 @@ export const EmployeesView = () => {
       departmentId: emp.departmentId || departments.find(d => d.name === (emp.departmentName || emp.department))?.id || departments[0]?.id,
       designationId: emp.designationId || designations.find(d => d.title === (emp.designationTitle || emp.designation))?.id || designations[0]?.id,
       basicSalary: emp.basicSalary,
-      bankName: bank.bankName || emp.bankName || 'Commercial Bank of Ceylon',
-      branchName: bank.branchName || emp.branchName || 'Colombo Corporate',
-      accountNo: bank.accountNo || emp.accountNo || '',
+      bankName: bank.bankName || '',
+      branchName: bank.branchName || '',
+      accountNo: bank.accountNo || '',
     });
     setIsModalOpen(true);
   };
@@ -161,14 +173,48 @@ export const EmployeesView = () => {
     }
   };
 
-  const handleDeleteEmployee = async (id, empNo) => {
-    if (!window.confirm(`Are you sure you want to delete employee ${empNo}? This action is audited.`)) return;
+  const handleDeactivateEmployee = async (id, empNo) => {
+    const leftDate = window.prompt(
+      `Deactivate employee ${empNo}?\nPayroll history is kept. Enter the last working day (YYYY-MM-DD):`,
+      new Date().toLocaleDateString('en-CA')
+    );
+    if (!leftDate) return;
     try {
-      await employeeApi.delete(id);
-      setFeedback({ type: 'success', text: `Employee ${empNo} removed from directory.` });
+      await employeeApi.deactivate(id, leftDate.trim());
+      setFeedback({ type: 'success', text: `Employee ${empNo} leaves on ${leftDate}.` });
       fetchInitialData();
     } catch (err) {
-      setFeedback({ type: 'error', text: err.response?.data?.message || 'Failed to delete employee.' });
+      setFeedback({ type: 'error', text: err.response?.data?.message || 'Failed to deactivate employee.' });
+    }
+  };
+
+  const handleReactivateEmployee = async (id, empNo) => {
+    if (!window.confirm(`Reactivate employee ${empNo}?`)) return;
+    try {
+      await employeeApi.reactivate(id);
+      setFeedback({ type: 'success', text: `Employee ${empNo} is active again.` });
+      fetchInitialData();
+    } catch (err) {
+      setFeedback({ type: 'error', text: err.response?.data?.message || 'Failed to reactivate employee.' });
+    }
+  };
+
+  const handleOpenLoginModal = (emp) => {
+    setLoginEmp(emp);
+    setLoginError('');
+    setLoginForm({ username: emp.empNo.toLowerCase(), email: '', password: '' });
+  };
+
+  const handleCreateLogin = async (e) => {
+    e.preventDefault();
+    try {
+      await employeeApi.createLogin(loginEmp.id, loginForm);
+      setFeedback({ type: 'success', text: `Login '${loginForm.username}' created for ${loginEmp.empNo}.` });
+      setLoginEmp(null);
+      fetchInitialData();
+    } catch (err) {
+      const { message, data } = err.response?.data || {};
+      setLoginError(data ? Object.values(data).join('. ') : message || 'Failed to create the login.');
     }
   };
 
@@ -179,13 +225,14 @@ export const EmployeesView = () => {
       const res = await employeeApi.getSalaryComponents(emp.id);
       setEmpComponents(res.data || []);
       setNewComponentData({
-        componentId: payComponents[0]?.id || '',
+        componentId: assignableComponents[0]?.id || '',
         amount: '10000.00',
         effectiveFrom: new Date().toISOString().split('T')[0],
+        effectiveTo: '',
       });
       setIsComponentModalOpen(true);
     } catch (err) {
-      console.error(err);
+      setFeedback({ type: 'error', text: errorMessage(err, 'Failed to load salary components.') });
     }
   };
 
@@ -196,12 +243,13 @@ export const EmployeesView = () => {
         componentId: Number(newComponentData.componentId),
         amount: Number(newComponentData.amount),
         effectiveFrom: newComponentData.effectiveFrom,
+        effectiveTo: newComponentData.effectiveTo || null,
       });
       const res = await employeeApi.getSalaryComponents(selectedEmpForComponents.id);
       setEmpComponents(res.data || []);
       setFeedback({ type: 'success', text: 'Salary component assigned successfully!' });
     } catch (err) {
-      setFeedback({ type: 'error', text: 'Failed to assign salary component.' });
+      setFeedback({ type: 'error', text: err.response?.data?.message || 'Failed to assign salary component.' });
     }
   };
 
@@ -212,9 +260,13 @@ export const EmployeesView = () => {
       setEmpComponents(res.data || []);
       setFeedback({ type: 'success', text: 'Salary component removed.' });
     } catch (err) {
-      setFeedback({ type: 'error', text: 'Failed to remove component.' });
+      setFeedback({ type: 'error', text: errorMessage(err, 'Failed to remove component.') });
     }
   };
+
+  // The engine calculates the others itself, so the API refuses to assign them
+  const assignableComponents = payComponents.filter(c =>
+    c.type !== 'STATUTORY_DEDUCTION' && !['BASIC', 'OVERTIME', 'NO_PAY', 'LOAN_INSTALLMENT'].includes(c.code));
 
   const formatLKR = (amount) => {
     if (!amount) return 'LKR 0.00';
@@ -318,7 +370,7 @@ export const EmployeesView = () => {
               {filteredEmployees.length === 0 ? (
                 <tr>
                   <td colSpan="9" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>
-                    No matching employees found in registry.
+                    {loading ? 'Loading employees...' : 'No matching employees found in registry.'}
                   </td>
                 </tr>
               ) : (
@@ -327,6 +379,11 @@ export const EmployeesView = () => {
                     <td className="mono font-semibold" style={{ color: '#818cf8' }}>{emp.empNo}</td>
                     <td className="font-semibold text-main">
                       {emp.firstName} {emp.lastName}
+                      {emp.leftDate && (
+                        <span className="badge badge-amber" style={{ marginLeft: '0.5rem' }}>
+                          {emp.active ? 'Leaves' : 'Left'} {emp.leftDate}
+                        </span>
+                      )}
                     </td>
                     <td className="mono text-dim">{emp.nic}</td>
                     <td>
@@ -338,23 +395,25 @@ export const EmployeesView = () => {
                     </td>
                     <td>
                       <div style={{ fontSize: '0.8rem', fontWeight: 500 }}>
-                        {emp.bankDetail?.bankName || emp.bankName || 'Commercial Bank of Ceylon'}
+                        {emp.bankDetail?.bankName || 'Not recorded'}
                       </div>
                       <div className="mono text-dim" style={{ fontSize: '0.75rem' }}>
-                        {emp.bankDetail?.accountNo || emp.accountNo || 'N/A'}
+                        {emp.bankDetail?.accountNo}
                       </div>
                     </td>
                     <td className="text-dim" style={{ fontSize: '0.8rem' }}>{emp.joinedDate}</td>
                     <td>
                       <div style={{ display: 'flex', gap: '0.4rem', justifyContent: 'center' }}>
-                        <button
-                          onClick={() => handleOpenComponentsModal(emp)}
-                          className="btn-icon"
-                          title="Salary Allowances & Deductions"
-                          style={{ color: '#818cf8' }}
-                        >
-                          <Sliders size={15} />
-                        </button>
+                        {(hasRole('HR_MANAGER') || hasRole('PAYROLL_OFFICER')) && (
+                          <button
+                            onClick={() => handleOpenComponentsModal(emp)}
+                            className="btn-icon"
+                            title="Salary Allowances & Deductions"
+                            style={{ color: '#818cf8' }}
+                          >
+                            <Sliders size={15} />
+                          </button>
+                        )}
                         {(hasRole('SUPER_ADMIN') || hasRole('HR_MANAGER')) && (
                           <button
                             onClick={() => handleOpenEditModal(emp)}
@@ -364,14 +423,35 @@ export const EmployeesView = () => {
                             <Edit2 size={15} />
                           </button>
                         )}
-                        {hasRole('SUPER_ADMIN') && (
+                        {hasRole('HR_MANAGER') && (
                           <button
-                            onClick={() => handleDeleteEmployee(emp.id, emp.empNo)}
+                            onClick={() => handleOpenLoginModal(emp)}
                             className="btn-icon"
-                            title="Delete Employee"
+                            title={emp.loginUsername ? `Self-service login: ${emp.loginUsername}` : 'Create Self-Service Login'}
+                            disabled={!!emp.loginUsername}
+                            style={emp.loginUsername ? { color: '#34d399' } : undefined}
+                          >
+                            <KeyRound size={15} />
+                          </button>
+                        )}
+                        {hasRole('SUPER_ADMIN') && emp.leftDate && (
+                          <button
+                            onClick={() => handleReactivateEmployee(emp.id, emp.empNo)}
+                            className="btn-icon"
+                            title="Reactivate Employee"
+                            style={{ color: '#34d399' }}
+                          >
+                            <UserCheck size={15} />
+                          </button>
+                        )}
+                        {hasRole('SUPER_ADMIN') && !emp.leftDate && (
+                          <button
+                            onClick={() => handleDeactivateEmployee(emp.id, emp.empNo)}
+                            className="btn-icon"
+                            title="Deactivate Employee"
                             style={{ color: '#f87171' }}
                           >
-                            <Trash2 size={15} />
+                            <UserX size={15} />
                           </button>
                         )}
                       </div>
@@ -545,6 +625,58 @@ export const EmployeesView = () => {
         </form>
       </Modal>
 
+      {/* Create Self-Service Login Modal */}
+      <Modal
+        isOpen={!!loginEmp}
+        onClose={() => setLoginEmp(null)}
+        title={`Self-Service Login: ${loginEmp?.firstName} ${loginEmp?.lastName}`}
+        subtitle="Lets the employee see their own payslips, attendance, leave and loans"
+      >
+        <form onSubmit={handleCreateLogin}>
+          <div className="form-group">
+            <label className="form-label">Username</label>
+            <input
+              type="text"
+              className="form-control mono"
+              value={loginForm.username}
+              onChange={(e) => setLoginForm({ ...loginForm, username: e.target.value })}
+              required
+            />
+          </div>
+          <div className="form-group">
+            <label className="form-label">Email</label>
+            <input
+              type="email"
+              className="form-control"
+              value={loginForm.email}
+              onChange={(e) => setLoginForm({ ...loginForm, email: e.target.value })}
+              required
+            />
+          </div>
+          <div className="form-group">
+            <label className="form-label">Password (at least 8 characters)</label>
+            <input
+              type="password"
+              autoComplete="new-password"
+              className="form-control"
+              minLength={8}
+              value={loginForm.password}
+              onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })}
+              required
+            />
+          </div>
+          {loginError && <p style={{ color: '#f87171', fontSize: '0.85rem' }}>{loginError}</p>}
+          <div className="modal-footer" style={{ margin: '1.5rem -1.5rem -1.5rem', padding: '1rem 1.5rem' }}>
+            <button type="button" onClick={() => setLoginEmp(null)} className="btn btn-secondary">
+              Cancel
+            </button>
+            <button type="submit" className="btn btn-primary">
+              Create Login
+            </button>
+          </div>
+        </form>
+      </Modal>
+
       {/* Salary Components & Allowances Modal */}
       <Modal
         isOpen={isComponentModalOpen}
@@ -602,6 +734,7 @@ export const EmployeesView = () => {
                         <button
                           onClick={() => handleRemoveComponent(sc.id)}
                           className="btn-icon"
+                          disabled={!hasRole('HR_MANAGER')}
                           style={{ color: '#f87171' }}
                         >
                           <Trash2 size={14} />
@@ -631,7 +764,7 @@ export const EmployeesView = () => {
                   onChange={(e) => setNewComponentData({ ...newComponentData, componentId: e.target.value })}
                   required
                 >
-                  {payComponents.filter(c => c.code !== 'BASIC').map((c) => (
+                  {assignableComponents.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name} ({c.type} {c.isEpfLiable ? '• EPF' : ''})
                     </option>
@@ -658,6 +791,16 @@ export const EmployeesView = () => {
                   value={newComponentData.effectiveFrom}
                   onChange={(e) => setNewComponentData({ ...newComponentData, effectiveFrom: e.target.value })}
                   required
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Effective To (Optional)</label>
+                <input
+                  type="date"
+                  className="form-control"
+                  value={newComponentData.effectiveTo}
+                  min={newComponentData.effectiveFrom}
+                  onChange={(e) => setNewComponentData({ ...newComponentData, effectiveTo: e.target.value })}
                 />
               </div>
             </div>

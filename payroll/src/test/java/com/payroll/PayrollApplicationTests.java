@@ -62,15 +62,19 @@ class PayrollApplicationTests {
 
         // High earner: 385,000.00 Gross
         // Relief: 150,000.00 -> Taxable chunk = 235,000.00
-        // Slab 1: 41,666.67 * 6% = 2,500.00
-        // Slab 2: 41,666.67 * 12% = 5,000.00
-        // Slab 3: 41,666.67 * 18% = 7,500.00
-        // Slab 4: 41,666.67 * 24% = 10,000.00
-        // Slab 5: 41,666.67 * 30% = 12,500.00
-        // Remaining: 26,666.65 * 36% = 9,600.00
-        // Total APIT: 47,100.00
+        // Slab 1: 83,333.33 * 6% = 5,000.00
+        // Slab 2: 41,666.67 * 18% = 7,500.00
+        // Slab 3: 41,666.67 * 24% = 10,000.00
+        // Slab 4: 41,666.67 * 30% = 12,500.00
+        // Remaining: 26,666.66 * 36% = 9,600.00
+        // Total APIT: 44,600.00 (same as 36% of gross less 94,000)
         BigDecimal taxHighEarner = statutoryStrategy.calculateApit(new BigDecimal("385000.00"), date);
-        assertEquals(new BigDecimal("47100.00"), taxHighEarner, "APIT tax for 385k gross should be 47,100.00");
+        assertEquals(new BigDecimal("44600.00"), taxHighEarner, "APIT tax for 385k gross should be 44,600.00");
+
+        // One salary inside each of the lower bands
+        assertEquals(new BigDecimal("3000.00"), statutoryStrategy.calculateApit(new BigDecimal("200000.00"), date));
+        assertEquals(new BigDecimal("8000.00"), statutoryStrategy.calculateApit(new BigDecimal("250000.00"), date));
+        assertEquals(new BigDecimal("18500.00"), statutoryStrategy.calculateApit(new BigDecimal("300000.00"), date));
     }
 
     @Test
@@ -113,7 +117,7 @@ class PayrollApplicationTests {
         assertEquals(new BigDecimal("28800.00"), breakdown.getEpfEmployee());
         assertEquals(new BigDecimal("43200.00"), breakdown.getEpfEmployer());
         assertEquals(new BigDecimal("10800.00"), breakdown.getEtfEmployer());
-        assertEquals(new BigDecimal("47100.00"), breakdown.getApitTax());
+        assertEquals(new BigDecimal("44600.00"), breakdown.getApitTax());
         assertTrue(breakdown.getOvertimeAmount().compareTo(BigDecimal.ZERO) > 0);
         assertTrue(breakdown.getNoPayDeduction().compareTo(BigDecimal.ZERO) > 0);
     }

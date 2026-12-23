@@ -38,6 +38,10 @@ public class Employee extends AuditableEntity {
     @Column(name = "joined_date", nullable = false)
     private LocalDate joinedDate;
 
+    /** Last working day; null while employed. */
+    @Column(name = "left_date")
+    private LocalDate leftDate;
+
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "department_id", nullable = false)
     @Audited(targetAuditMode = RelationTargetAuditMode.NOT_AUDITED)

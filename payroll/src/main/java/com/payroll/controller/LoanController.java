@@ -34,6 +34,7 @@ public class LoanController {
     }
 
     @GetMapping("/employee/{empId}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'HR_MANAGER', 'ACCOUNTANT') or @employeeAccess.isSelf(#empId)")
     public ResponseEntity<ApiResponse<List<LoanDto>>> getEmployeeLoans(@PathVariable Long empId) {
         return ResponseEntity.ok(ApiResponse.success(loanService.getEmployeeLoans(empId)));
     }

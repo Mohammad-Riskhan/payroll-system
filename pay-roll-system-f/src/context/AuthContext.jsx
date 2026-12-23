@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useState, useEffect } from 'react';
 import { authApi } from '../api/authApi';
 
 const AuthContext = createContext(null);
@@ -8,7 +8,8 @@ export const AuthProvider = ({ children }) => {
     const saved = localStorage.getItem('user');
     return saved ? JSON.parse(saved) : null;
   });
-  const [loading, setLoading] = useState(true);
+  // Only a stored session has to be checked before the first page is shown
+  const [loading, setLoading] = useState(() => !!localStorage.getItem('token'));
 
   useEffect(() => {
     const token = localStorage.getItem('token');
@@ -27,8 +28,6 @@ export const AuthProvider = ({ children }) => {
           setUser(null);
         })
         .finally(() => setLoading(false));
-    } else {
-      setLoading(false);
     }
   }, []);
 
@@ -61,6 +60,8 @@ export const AuthProvider = ({ children }) => {
   const isAccountant = hasRole('ACCOUNTANT');
   const isDeptManager = hasRole('DEPARTMENT_MANAGER');
   const isEmployee = hasRole('EMPLOYEE');
+  // Accounts with any other role work in the back office; the rest only see their own records
+  const isStaff = user?.roles?.some((r) => r !== 'ROLE_EMPLOYEE' && r !== 'EMPLOYEE') ?? false;
 
   return (
     <AuthContext.Provider
@@ -76,6 +77,7 @@ export const AuthProvider = ({ children }) => {
         isAccountant,
         isDeptManager,
         isEmployee,
+        isStaff,
       }}
     >
       {children}
@@ -83,4 +85,5 @@ export const AuthProvider = ({ children }) => {
   );
 };
 
+// eslint-disable-next-line react-refresh/only-export-components -- the hook belongs to its provider
 export const useAuth = () => useContext(AuthContext);

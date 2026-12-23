@@ -7,6 +7,7 @@ import com.payroll.dto.PayrollRunLineResponse;
 import com.payroll.dto.PayrollRunResponse;
 import com.payroll.entity.*;
 import com.payroll.repository.*;
+import com.payroll.service.AuditLogService;
 import com.payroll.service.PayrollEngineService;
 import com.payroll.statutory.StatutoryCalculationStrategy;
 import com.payroll.statutory.StatutoryStrategyFactory;
@@ -20,8 +21,10 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -29,12 +32,16 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class PayrollEngineServiceImpl implements PayrollEngineService {
 
+    /** Splitting a loan into equal installments can leave a few cents over. */
+    private static final BigDecimal ROUNDING_TOLERANCE = BigDecimal.ONE;
+
     private final PayrollPeriodRepository periodRepository;
     private final PayrollRunRepository payrollRunRepository;
     private final PayrollRunLineRepository payrollRunLineRepository;
     private final PayslipRepository payslipRepository;
     private final PayslipItemRepository payslipItemRepository;
     private final EmployeeRepository employeeRepository;
+    private final EmployeeBankDetailRepository bankDetailRepository;
     private final EmployeeSalaryComponentRepository salaryComponentRepository;
     private final AttendanceRepository attendanceRepository;
     private final OvertimeRepository overtimeRepository;
@@ -42,6 +49,7 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
     private final LoanInstallmentRepository loanInstallmentRepository;
     private final BankTransferBatchRepository bankTransferBatchRepository;
     private final StatutoryStrategyFactory statutoryStrategyFactory;
+    private final AuditLogService auditLogService;
 
     @Override
     @Transactional
@@ -49,7 +57,7 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
         log.info("Initiating payroll calculation for period: {}", periodCode);
 
         // 1. Resolve or create Payroll Period
-        PayrollPeriod period = periodRepository.findByPeriodCode(periodCode)
+        PayrollPeriod period = periodRepository.findWithLockByPeriodCode(periodCode)
                 .orElseGet(() -> {
                     YearMonth ym = YearMonth.parse(periodCode, DateTimeFormatter.ofPattern("yyyy-MM"));
                     return periodRepository.save(PayrollPeriod.builder()
@@ -61,19 +69,19 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
                 });
 
         // 2. Check immutability constraint: Locked runs must never be recalculated
-        payrollRunRepository.findFirstByPayrollPeriodPeriodCodeOrderByCreatedAtDesc(periodCode)
-                .ifPresent(existingRun -> {
-                    if ("LOCKED".equalsIgnoreCase(existingRun.getStatus())) {
-                        throw new BadRequestException("Payroll run for period " + periodCode +
-                                " is LOCKED and strictly immutable. It cannot be recalculated or altered.");
-                    }
-                });
+        Optional<PayrollRun> currentRun = payrollRunRepository.findWithLockByPayrollPeriodId(period.getId());
+        currentRun.ifPresent(existingRun -> {
+            if ("LOCKED".equalsIgnoreCase(existingRun.getStatus())) {
+                throw new BadRequestException("Payroll run for period " + periodCode +
+                        " is LOCKED and strictly immutable. It cannot be recalculated or altered.");
+            }
+        });
 
         LocalDate effectiveDate = period.getEndDate();
         StatutoryCalculationStrategy strategy = statutoryStrategyFactory.getDefaultStrategy();
 
         // 3. Create or reuse draft payroll run
-        PayrollRun payrollRun = payrollRunRepository.findFirstByPayrollPeriodPeriodCodeOrderByCreatedAtDesc(periodCode)
+        PayrollRun payrollRun = currentRun
                 .orElse(PayrollRun.builder()
                         .payrollPeriod(period)
                         .status("DRAFT")
@@ -90,14 +98,23 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
             }
         }
         payrollRun = payrollRunRepository.save(payrollRun);
+        loanInstallmentRepository.deleteAll(loanInstallmentRepository.findByPayPeriodAndStatus(periodCode, "PENDING"));
+        loanInstallmentRepository.flush();
 
-        List<Employee> employees = employeeRepository.findAll();
+        // Only people employed for at least one day of the period
+        List<Employee> employees = employeeRepository.findAll().stream()
+                .filter(e -> employedDays(e, period) > 0)
+                .toList();
+        int periodDays = period.getEndDate().getDayOfMonth();
         BigDecimal runTotalGross = BigDecimal.ZERO;
         BigDecimal runTotalNet = BigDecimal.ZERO;
 
         for (Employee emp : employees) {
-            BigDecimal basicSalary = emp.getBasicSalary();
-            if (basicSalary == null) basicSalary = BigDecimal.ZERO;
+            BigDecimal fullBasicSalary = emp.getBasicSalary() != null ? emp.getBasicSalary() : BigDecimal.ZERO;
+
+            // Joiners and leavers are paid for the calendar days they were employed
+            int employedDays = employedDays(emp, period);
+            BigDecimal basicSalary = prorate(fullBasicSalary, employedDays, periodDays);
 
             // Attendance & No Pay
             Attendance attendance = attendanceRepository.findByEmployeeIdAndPayPeriod(emp.getId(), periodCode)
@@ -106,7 +123,8 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
                     ? attendance.getNoPayDays()
                     : BigDecimal.ZERO;
 
-            BigDecimal noPayDeduction = strategy.calculateNoPayDeduction(basicSalary, noPayDays, 22, effectiveDate);
+            BigDecimal noPayDeduction = strategy.calculateNoPayDeduction(fullBasicSalary, noPayDays, 22, effectiveDate)
+                    .min(basicSalary);
 
             // Overtime
             Overtime overtime = overtimeRepository.findByEmployeeIdAndPayPeriod(emp.getId(), periodCode)
@@ -115,7 +133,7 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
                     ? overtime.getOtHours()
                     : BigDecimal.ZERO;
 
-            BigDecimal otAmount = strategy.calculateOvertime(basicSalary, otHours, effectiveDate);
+            BigDecimal otAmount = strategy.calculateOvertime(fullBasicSalary, otHours, effectiveDate);
             if (overtime != null) {
                 overtime.setOtAmount(otAmount);
                 overtimeRepository.save(overtime);
@@ -125,15 +143,18 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
             List<EmployeeSalaryComponent> salaryComponents = salaryComponentRepository
                     .findActiveComponentsForEmployee(emp.getId(), effectiveDate);
 
+            BigDecimal allowances = BigDecimal.ZERO;
             BigDecimal allowancesEpfLiable = BigDecimal.ZERO;
-            BigDecimal allowancesNonEpfTaxable = BigDecimal.ZERO;
+            BigDecimal allowancesTaxable = BigDecimal.ZERO;
             BigDecimal otherFixedDeductions = BigDecimal.ZERO;
 
             List<PayslipItem> payslipItems = new ArrayList<>();
 
             // Add Basic Salary Item
             payslipItems.add(PayslipItem.builder()
-                    .componentName("Basic Salary")
+                    .componentName(employedDays == periodDays
+                            ? "Basic Salary"
+                            : "Basic Salary (" + employedDays + " of " + periodDays + " days)")
                     .type("EARNING")
                     .amount(basicSalary)
                     .build());
@@ -143,10 +164,13 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
                 BigDecimal amount = sc.getAmount();
 
                 if ("EARNING".equalsIgnoreCase(comp.getType())) {
+                    amount = prorate(amount, employedDays, periodDays);
+                    allowances = allowances.add(amount);
                     if (Boolean.TRUE.equals(comp.getIsEpfLiable())) {
                         allowancesEpfLiable = allowancesEpfLiable.add(amount);
-                    } else if (Boolean.TRUE.equals(comp.getIsTaxable())) {
-                        allowancesNonEpfTaxable = allowancesNonEpfTaxable.add(amount);
+                    }
+                    if (Boolean.TRUE.equals(comp.getIsTaxable())) {
+                        allowancesTaxable = allowancesTaxable.add(amount);
                     }
                     payslipItems.add(PayslipItem.builder()
                             .componentName(comp.getName())
@@ -185,10 +209,9 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
                 epfLiableEarnings = BigDecimal.ZERO;
             }
 
-            // Taxable Earnings = Basic + Allowances + OT - No Pay Deduction
+            // Taxable Earnings = Basic + Taxable Allowances + OT - No Pay Deduction
             BigDecimal taxableEarnings = basicSalary
-                    .add(allowancesEpfLiable)
-                    .add(allowancesNonEpfTaxable)
+                    .add(allowancesTaxable)
                     .add(otAmount)
                     .subtract(noPayDeduction);
             if (taxableEarnings.compareTo(BigDecimal.ZERO) < 0) {
@@ -197,8 +220,7 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
 
             // Total Gross Earnings
             BigDecimal grossEarnings = basicSalary
-                    .add(allowancesEpfLiable)
-                    .add(allowancesNonEpfTaxable)
+                    .add(allowances)
                     .add(otAmount);
 
             // Statutory Calculations
@@ -234,20 +256,32 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
                     .build());
 
             // Active Loans Installments
+            BigDecimal payBeforeLoans = grossEarnings
+                    .subtract(noPayDeduction)
+                    .subtract(employeeEpf)
+                    .subtract(apitTax)
+                    .subtract(otherFixedDeductions);
             BigDecimal loanDeductions = BigDecimal.ZERO;
             List<Loan> activeLoans = loanRepository.findByEmployeeIdAndStatus(emp.getId(), "ACTIVE");
             for (Loan loan : activeLoans) {
-                BigDecimal installment = loan.getInstallmentAmount();
+                if (loan.getCreatedAt().toLocalDate().isAfter(period.getEndDate())) {
+                    continue; // issued after this period
+                }
+                // Never take more than is left of the pay; the rest stays on the loan
+                BigDecimal installment = nextInstallment(loan)
+                        .min(payBeforeLoans.subtract(loanDeductions).max(BigDecimal.ZERO));
+                if (installment.signum() == 0) {
+                    continue;
+                }
                 loanDeductions = loanDeductions.add(installment);
 
-                // Record installment
-                loanInstallmentRepository.findByLoanIdAndPayPeriod(loan.getId(), periodCode)
-                        .orElseGet(() -> loanInstallmentRepository.save(LoanInstallment.builder()
-                                .loan(loan)
-                                .payPeriod(periodCode)
-                                .amount(installment)
-                                .status("DEDUCTED")
-                                .build()));
+                // Pending until the run is locked, so a recalculation can start over
+                loanInstallmentRepository.save(LoanInstallment.builder()
+                        .loan(loan)
+                        .payPeriod(periodCode)
+                        .amount(installment)
+                        .status("PENDING")
+                        .build());
 
                 payslipItems.add(PayslipItem.builder()
                         .componentName("Loan Deduction")
@@ -256,17 +290,10 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
                         .build());
             }
 
-            // Total Deductions = No Pay + EPF Employee + APIT Tax + Fixed Deductions + Loans
-            BigDecimal totalDeductions = noPayDeduction
-                    .add(employeeEpf)
-                    .add(apitTax)
-                    .add(otherFixedDeductions)
-                    .add(loanDeductions);
-
-            BigDecimal netPay = grossEarnings.subtract(totalDeductions).setScale(2, RoundingMode.HALF_UP);
-            if (netPay.compareTo(BigDecimal.ZERO) < 0) {
-                netPay = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-            }
+            // Net Pay = Gross - (No Pay + EPF Employee + APIT Tax + Fixed Deductions + Loans)
+            BigDecimal payAfterDeductions = payBeforeLoans.subtract(loanDeductions).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal netPay = payAfterDeductions.max(BigDecimal.ZERO);
+            BigDecimal shortfall = netPay.subtract(payAfterDeductions);
 
             // Save Payroll Run Line
             PayrollRunLine line = PayrollRunLine.builder()
@@ -276,7 +303,17 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
                     .employeeEpf(employeeEpf.setScale(2, RoundingMode.HALF_UP))
                     .apitTax(apitTax.setScale(2, RoundingMode.HALF_UP))
                     .netPay(netPay)
+                    .shortfall(shortfall)
+                    .basicSalary(fullBasicSalary)
+                    .department(emp.getDepartment() != null ? emp.getDepartment().getName() : "")
+                    .designation(emp.getDesignation() != null ? emp.getDesignation().getTitle() : "")
+                    .epfLiableEarnings(epfLiableEarnings.setScale(2, RoundingMode.HALF_UP))
+                    .employerEpf(employerEpf.setScale(2, RoundingMode.HALF_UP))
+                    .employerEtf(employerEtf.setScale(2, RoundingMode.HALF_UP))
+                    .otherDeductions(noPayDeduction.add(otherFixedDeductions).add(loanDeductions)
+                            .setScale(2, RoundingMode.HALF_UP))
                     .build();
+            copyBankDetails(line);
             PayrollRunLine savedLine = payrollRunLineRepository.save(line);
 
             // Generate Payslip
@@ -301,6 +338,7 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
         payrollRun.setTotalGross(runTotalGross.setScale(2, RoundingMode.HALF_UP));
         payrollRun.setTotalNet(runTotalNet.setScale(2, RoundingMode.HALF_UP));
         PayrollRun finalRun = payrollRunRepository.save(payrollRun);
+        auditLogService.logAction("CALCULATE", "PayrollRun", finalRun.getId());
 
         return mapToRunResponse(finalRun, employees.size());
     }
@@ -308,7 +346,7 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
     @Override
     @Transactional
     public PayrollRunResponse lockPayroll(Long payrollRunId) {
-        PayrollRun payrollRun = payrollRunRepository.findById(payrollRunId)
+        PayrollRun payrollRun = payrollRunRepository.findWithLockById(payrollRunId)
                 .orElseThrow(() -> new ResourceNotFoundException("Payroll run not found with id: " + payrollRunId));
 
         if ("LOCKED".equalsIgnoreCase(payrollRun.getStatus())) {
@@ -317,6 +355,24 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
 
         payrollRun.setStatus("LOCKED");
         PayrollRun updated = payrollRunRepository.save(payrollRun);
+        auditLogService.logAction("LOCK", "PayrollRun", payrollRunId);
+
+        // Loan recoveries of this period are now final
+        String periodCode = updated.getPayrollPeriod().getPeriodCode();
+        List<LoanInstallment> recovered = loanInstallmentRepository.findByPayPeriodAndStatus(periodCode, "PENDING");
+        recovered.forEach(i -> i.setStatus("DEDUCTED"));
+        loanInstallmentRepository.saveAllAndFlush(recovered);
+        for (LoanInstallment installment : recovered) {
+            Loan loan = installment.getLoan();
+            BigDecimal outstanding = outstanding(loan, "DEDUCTED");
+            loan.setRemainingInstallments(outstanding.signum() == 0 ? 0 : Math.max(1,
+                    outstanding.subtract(ROUNDING_TOLERANCE)
+                            .divide(loan.getInstallmentAmount(), 0, RoundingMode.CEILING).intValue()));
+            if (outstanding.signum() == 0) {
+                loan.setStatus("COMPLETED");
+            }
+            loanRepository.save(loan);
+        }
 
         // Also lock period
         PayrollPeriod period = updated.getPayrollPeriod();
@@ -325,8 +381,12 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
             periodRepository.save(period);
         }
 
-        int count = payrollRunLineRepository.findByPayrollRunId(updated.getId()).size();
-        return mapToRunResponse(updated, count);
+        // Bank details may have been completed since the calculation
+        List<PayrollRunLine> lines = payrollRunLineRepository.findByPayrollRunId(updated.getId());
+        lines.forEach(this::copyBankDetails);
+        payrollRunLineRepository.saveAll(lines);
+
+        return mapToRunResponse(updated, lines.size());
     }
 
     @Override
@@ -370,13 +430,18 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
                             .empId(e.getId())
                             .empNo(e.getEmpNo())
                             .employeeName(e.getFirstName() + " " + e.getLastName())
-                            .department(e.getDepartment() != null ? e.getDepartment().getName() : "")
-                            .designation(e.getDesignation() != null ? e.getDesignation().getTitle() : "")
-                            .basicSalary(e.getBasicSalary())
+                            .department(l.getDepartment())
+                            .designation(l.getDesignation())
+                            .basicSalary(l.getBasicSalary())
                             .grossEarnings(l.getGrossEarnings())
+                            .epfLiableEarnings(l.getEpfLiableEarnings())
                             .employeeEpf(l.getEmployeeEpf())
+                            .employerEpf(l.getEmployerEpf())
+                            .employerEtf(l.getEmployerEtf())
+                            .otherDeductions(l.getOtherDeductions())
                             .apitTax(l.getApitTax())
                             .netPay(l.getNetPay())
+                            .shortfall(l.getShortfall())
                             .build();
                 })
                 .collect(Collectors.toList());
@@ -384,11 +449,38 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
 
     @Override
     @Transactional
-    public BankTransferBatchResponse generateBankTransferBatch(Long payrollRunId) {
+    public List<PayrollRunLine> getPayableLines(Long payrollRunId) {
         PayrollRun payrollRun = payrollRunRepository.findById(payrollRunId)
                 .orElseThrow(() -> new ResourceNotFoundException("Payroll run not found with id: " + payrollRunId));
+        if (!"LOCKED".equalsIgnoreCase(payrollRun.getStatus())) {
+            throw new BadRequestException("Lock the payroll run before paying it: a draft can still change");
+        }
 
-        List<PayrollRunLine> lines = payrollRunLineRepository.findByPayrollRunId(payrollRunId);
+        List<PayrollRunLine> lines = payrollRunLineRepository.findByPayrollRunId(payrollRunId).stream()
+                .filter(l -> l.getNetPay().signum() > 0)
+                .toList();
+        // Accounts may have been added after the run was locked
+        lines.stream().filter(l -> l.getBankAccountNo() == null).forEach(this::copyBankDetails);
+        String missing = lines.stream()
+                .filter(l -> l.getBankAccountNo() == null)
+                .map(l -> l.getEmployee().getEmpNo())
+                .collect(Collectors.joining(", "));
+        if (!missing.isEmpty()) {
+            throw new BadRequestException("No bank account recorded for: " + missing);
+        }
+        return lines;
+    }
+
+    @Override
+    @Transactional
+    public BankTransferBatchResponse generateBankTransferBatch(Long payrollRunId) {
+        PayrollRun payrollRun = payrollRunRepository.findWithLockById(payrollRunId)
+                .orElseThrow(() -> new ResourceNotFoundException("Payroll run not found with id: " + payrollRunId));
+
+        List<PayrollRunLine> lines = getPayableLines(payrollRunId);
+        if (!bankTransferBatchRepository.findByPayrollRunId(payrollRunId).isEmpty()) {
+            throw new BadRequestException("A bank transfer batch already exists for this payroll run");
+        }
         BigDecimal totalNet = lines.stream()
                 .map(PayrollRunLine::getNetPay)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -404,6 +496,7 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
                 .build();
 
         BankTransferBatch saved = bankTransferBatchRepository.save(batch);
+        auditLogService.logAction("CREATE", "BankTransferBatch", saved.getId());
 
         return BankTransferBatchResponse.builder()
                 .id(saved.getId())
@@ -431,6 +524,43 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
                         .createdAt(b.getCreatedAt())
                         .build())
                 .collect(Collectors.toList());
+    }
+
+    private void copyBankDetails(PayrollRunLine line) {
+        bankDetailRepository.findByEmployeeId(line.getEmployee().getId()).ifPresent(bank -> {
+            line.setBankName(bank.getBankName());
+            line.setBankBranch(bank.getBranchName());
+            line.setBankAccountNo(bank.getAccountNo());
+        });
+    }
+
+    /** The regular installment, or everything that is left when only rounding cents would remain after it. */
+    private BigDecimal nextInstallment(Loan loan) {
+        BigDecimal outstanding = outstanding(loan, null);
+        BigDecimal afterThis = outstanding.subtract(loan.getInstallmentAmount());
+        return afterThis.compareTo(ROUNDING_TOLERANCE) < 0 ? outstanding : loan.getInstallmentAmount();
+    }
+
+    /** Loan amount less recorded installments; pending ones of other open periods count unless a status is given. */
+    private BigDecimal outstanding(Loan loan, String status) {
+        return loanInstallmentRepository.findByLoanId(loan.getId()).stream()
+                .filter(i -> status == null || status.equals(i.getStatus()))
+                .map(LoanInstallment::getAmount)
+                .reduce(loan.getLoanAmount(), BigDecimal::subtract)
+                .max(BigDecimal.ZERO);
+    }
+
+    private int employedDays(Employee emp, PayrollPeriod period) {
+        LocalDate from = emp.getJoinedDate().isAfter(period.getStartDate()) ? emp.getJoinedDate() : period.getStartDate();
+        LocalDate to = emp.getLeftDate() != null && emp.getLeftDate().isBefore(period.getEndDate())
+                ? emp.getLeftDate() : period.getEndDate();
+        return (int) Math.max(0, ChronoUnit.DAYS.between(from, to) + 1);
+    }
+
+    private BigDecimal prorate(BigDecimal amount, int employedDays, int periodDays) {
+        return employedDays == periodDays ? amount
+                : amount.multiply(BigDecimal.valueOf(employedDays))
+                        .divide(BigDecimal.valueOf(periodDays), 2, RoundingMode.HALF_UP);
     }
 
     private PayrollRunResponse mapToRunResponse(PayrollRun run, int empCount) {

@@ -1,80 +1,75 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { reportApi } from '../api/reportApi';
 import { payrollApi } from '../api/payrollApi';
+import { downloadBankCsv } from '../utils/downloadBankCsv';
 import { useAuth } from '../context/AuthContext';
 import { Modal } from '../components/Modal';
+import { errorMessage, nullIfNotFound } from '../utils/apiError';
+import { currentPeriod, payPeriods } from '../utils/periods';
+import { PayslipSheet } from '../components/PayslipSheet';
 import {
   FileSpreadsheet,
   Printer,
   Download,
-  Building,
-  CheckCircle2,
-  Calendar,
   FileText,
-  CreditCard,
-  Building2,
   RefreshCw
 } from 'lucide-react';
 
 export const ReportsPayslipsView = () => {
-  const { user } = useAuth();
-  const [periodCode, setPeriodCode] = useState('2026-10');
-  const [activeTab, setActiveTab] = useState('epf-cform');
+  const { hasRole } = useAuth();
+  const canSeeCForm = hasRole('PAYROLL_OFFICER') || hasRole('ACCOUNTANT');
+  const [periodCode, setPeriodCode] = useState(currentPeriod());
+  const [activeTab, setActiveTab] = useState(canSeeCForm ? 'epf-cform' : 'payslips');
   const [epfReport, setEpfReport] = useState(null);
   const [payslips, setPayslips] = useState([]);
   const [payrollRun, setPayrollRun] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [downloadingCsv, setDownloadingCsv] = useState(false);
+  const [error, setError] = useState('');
 
   // Payslip detail modal
   const [selectedPayslip, setSelectedPayslip] = useState(null);
   const [isPayslipOpen, setIsPayslipOpen] = useState(false);
 
-  useEffect(() => {
-    loadReports(periodCode);
-  }, [periodCode]);
-
   const loadReports = async (period) => {
     setLoading(true);
+    setError('');
     try {
       const [epfRes, slipsRes, runRes] = await Promise.all([
-        reportApi.getEPFCForm(period).catch(() => ({ data: null })),
-        reportApi.getAllPayslips(period).catch(() => ({ data: [] })),
-        payrollApi.getRunByPeriod(period).catch(() => ({ data: null })),
+        canSeeCForm ? nullIfNotFound(reportApi.getEPFCForm(period)) : { data: null },
+        reportApi.getAllPayslips(period),
+        nullIfNotFound(payrollApi.getRunByPeriod(period)),
       ]);
 
       setEpfReport(epfRes.data);
       setPayslips(slipsRes.data || []);
       setPayrollRun(runRes.data);
     } catch (err) {
-      console.error(err);
+      setError(errorMessage(err, 'Failed to load reports.'));
     } finally {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- shows the loading state while fetching
+    loadReports(periodCode);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the loader is new on every render; only the period matters
+  }, [periodCode]);
 
   const formatLKR = (amount) => {
     if (amount === undefined || amount === null) return 'LKR 0.00';
     return `LKR ${Number(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   };
 
-  const [downloadingCsv, setDownloadingCsv] = useState(false);
-
   const handleDownloadCsv = async () => {
     if (!payrollRun?.id) return;
     setDownloadingCsv(true);
+    setError('');
     try {
-      const response = await reportApi.downloadBankTransferCsv(payrollRun.id);
-      const blob = new Blob([response.data], { type: 'text/csv;charset=utf-8;' });
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', `bank-transfer-run-${payrollRun.id}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      link.parentNode.removeChild(link);
-      window.URL.revokeObjectURL(url);
+      await downloadBankCsv(payrollRun.id);
     } catch (err) {
-      console.error('Failed to download CSV', err);
+      setError(err.message);
     } finally {
       setDownloadingCsv(false);
     }
@@ -96,11 +91,13 @@ export const ReportsPayslipsView = () => {
             <select
               value={periodCode}
               onChange={(e) => setPeriodCode(e.target.value)}
+              disabled={loading}
               className="mono font-semibold"
               style={{ background: 'transparent', border: 'none', color: '#fff', fontSize: '0.9rem', outline: 'none', cursor: 'pointer' }}
             >
-              <option value="2026-10" style={{ background: '#1e293b' }}>2026-10</option>
-              <option value="2026-09" style={{ background: '#1e293b' }}>2026-09</option>
+              {payPeriods(periodCode).map((p) => (
+                <option key={p} value={p} style={{ background: '#1e293b' }}>{p}</option>
+              ))}
             </select>
           </div>
 
@@ -109,7 +106,7 @@ export const ReportsPayslipsView = () => {
             <span>Print Current Report</span>
           </button>
 
-          {payrollRun?.id && (
+          {payrollRun?.status === 'LOCKED' && canSeeCForm && (
             <button
               onClick={handleDownloadCsv}
               className="btn btn-secondary"
@@ -122,15 +119,23 @@ export const ReportsPayslipsView = () => {
         </div>
       </div>
 
+      {error && (
+        <div className="no-print" style={{ padding: '0.85rem 1.25rem', borderRadius: 'var(--radius-md)', marginBottom: '1.5rem', background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.3)', color: '#f87171' }}>
+          {error}
+        </div>
+      )}
+
       {/* Tabs */}
       <div className="tabs-nav no-print">
-        <button
-          onClick={() => setActiveTab('epf-cform')}
-          className={`tab-btn ${activeTab === 'epf-cform' ? 'active' : ''}`}
-        >
-          <FileSpreadsheet size={16} />
-          <span>Statutory EPF Form 'C' Return</span>
-        </button>
+        {canSeeCForm && (
+          <button
+            onClick={() => setActiveTab('epf-cform')}
+            className={`tab-btn ${activeTab === 'epf-cform' ? 'active' : ''}`}
+          >
+            <FileSpreadsheet size={16} />
+            <span>Statutory EPF Form 'C' Return</span>
+          </button>
+        )}
         <button
           onClick={() => setActiveTab('payslips')}
           className={`tab-btn ${activeTab === 'payslips' ? 'active' : ''}`}
@@ -312,133 +317,11 @@ export const ReportsPayslipsView = () => {
         isOpen={isPayslipOpen}
         onClose={() => setIsPayslipOpen(false)}
         title="Official Sri Lankan Employee Payslip"
-        subtitle={`Period: ${periodCode} • Lanka Precision Technologies (Pvt) Ltd`}
+        subtitle={`Period: ${periodCode}`}
         maxWidth="750px"
       >
         {selectedPayslip && (
-          <div>
-            <div className="payslip-sheet" style={{
-              background: '#0f172a',
-              border: '1px solid var(--border-color)',
-              borderRadius: '12px',
-              padding: '1.75rem',
-            }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '2px solid rgba(255,255,255,0.1)', paddingBottom: '1rem', marginBottom: '1.25rem' }}>
-                <div>
-                  <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#fff' }}>Lanka Precision Technologies (Pvt) Ltd</h3>
-                  <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Colombo Corporate Office, Colombo 03</p>
-                  <p style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>EPF Reg: EPF/COL/98765 • Company Reg: PV00234567</p>
-                </div>
-                <div style={{ textAlign: 'right' }}>
-                  <div className="badge badge-emerald">OFFICIAL PAYSLIP</div>
-                  <div className="mono font-semibold" style={{ fontSize: '1.1rem', marginTop: '0.4rem' }}>{selectedPayslip.payPeriod}</div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>Issued: {selectedPayslip.issuedDate}</div>
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.85rem', background: 'rgba(255,255,255,0.02)', padding: '1rem', borderRadius: '8px', marginBottom: '1.25rem' }}>
-                <div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>EMPLOYEE NAME & NUMBER</div>
-                  <div style={{ fontWeight: 600, color: '#fff' }}>{selectedPayslip.employeeName} ({selectedPayslip.empNo})</div>
-                </div>
-                <div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>NIC NO.</div>
-                  <div className="mono" style={{ fontWeight: 600, color: '#fff' }}>{selectedPayslip.nic}</div>
-                </div>
-                <div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>DEPARTMENT & DESIGNATION</div>
-                  <div style={{ color: '#fff' }}>{selectedPayslip.department} — {selectedPayslip.designation}</div>
-                </div>
-                <div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>BANK REMITTANCE ACCOUNT</div>
-                  <div className="mono" style={{ color: '#fff' }}>{selectedPayslip.bankName} • {selectedPayslip.accountNo}</div>
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem', marginBottom: '1.25rem' }}>
-                <div style={{ background: 'rgba(16, 185, 129, 0.04)', border: '1px solid rgba(16, 185, 129, 0.2)', borderRadius: '8px', padding: '1rem' }}>
-                  <div style={{ fontWeight: 700, fontSize: '0.85rem', color: '#34d399', textTransform: 'uppercase', marginBottom: '0.75rem' }}>
-                    Earnings & Allowances
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                    {selectedPayslip.earnings?.map((item, idx) => (
-                      <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem' }}>
-                        <span style={{ color: 'var(--text-muted)' }}>{item.componentName}</span>
-                        <span className="mono font-semibold">{formatLKR(item.amount)}</span>
-                      </div>
-                    ))}
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '1rem', paddingTop: '0.5rem', borderTop: '1px solid rgba(16, 185, 129, 0.2)', fontWeight: 700 }}>
-                    <span>Total Gross</span>
-                    <span className="mono" style={{ color: '#34d399' }}>{formatLKR(selectedPayslip.grossEarnings)}</span>
-                  </div>
-                </div>
-
-                <div style={{ background: 'rgba(239, 68, 68, 0.04)', border: '1px solid rgba(239, 68, 68, 0.2)', borderRadius: '8px', padding: '1rem' }}>
-                  <div style={{ fontWeight: 700, fontSize: '0.85rem', color: '#f87171', textTransform: 'uppercase', marginBottom: '0.75rem' }}>
-                    Deductions & Statutory
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                    {selectedPayslip.deductions?.map((item, idx) => (
-                      <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem' }}>
-                        <span style={{ color: 'var(--text-muted)' }}>{item.componentName}</span>
-                        <span className="mono font-semibold" style={{ color: '#f87171' }}>{formatLKR(item.amount)}</span>
-                      </div>
-                    ))}
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '1rem', paddingTop: '0.5rem', borderTop: '1px solid rgba(239, 68, 68, 0.2)', fontWeight: 700 }}>
-                    <span>Total Deductions</span>
-                    <span className="mono" style={{ color: '#f87171' }}>{formatLKR(selectedPayslip.totalDeductions)}</span>
-                  </div>
-                </div>
-              </div>
-
-              <div style={{
-                background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.15) 0%, rgba(99, 102, 241, 0.15) 100%)',
-                border: '1px solid rgba(16, 185, 129, 0.3)',
-                borderRadius: '8px',
-                padding: '1rem 1.25rem',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginBottom: '1rem',
-              }}>
-                <div>
-                  <div style={{ fontSize: '0.8rem', color: 'var(--text-dim)', textTransform: 'uppercase' }}>NET REMITTANCE AMOUNT</div>
-                  <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Bank Credit Transferred</div>
-                </div>
-                <div className="mono" style={{ fontSize: '1.6rem', fontWeight: 800, color: '#34d399' }}>
-                  {formatLKR(selectedPayslip.netPay)}
-                </div>
-              </div>
-
-              <div style={{ background: 'rgba(255,255,255,0.02)', padding: '0.85rem', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
-                <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-dim)', textTransform: 'uppercase', marginBottom: '0.4rem' }}>
-                  Employer Statutory Contributions (Not Deducted From Salary)
-                </div>
-                <div style={{ display: 'flex', gap: '2rem', fontSize: '0.825rem' }}>
-                  <div>
-                    <span style={{ color: 'var(--text-muted)' }}>EPF Employer (12%): </span>
-                    <strong className="mono" style={{ color: '#818cf8' }}>{formatLKR(selectedPayslip.employerEpf)}</strong>
-                  </div>
-                  <div>
-                    <span style={{ color: 'var(--text-muted)' }}>ETF Employer (3%): </span>
-                    <strong className="mono" style={{ color: '#34d399' }}>{formatLKR(selectedPayslip.employerEtf)}</strong>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="modal-footer no-print" style={{ margin: '1.25rem -1.5rem -1.5rem', padding: '1rem 1.5rem' }}>
-              <button onClick={() => window.print()} className="btn btn-primary">
-                <Printer size={16} />
-                <span>Print Official Payslip</span>
-              </button>
-              <button onClick={() => setIsPayslipOpen(false)} className="btn btn-secondary">
-                Close
-              </button>
-            </div>
-          </div>
+          <PayslipSheet payslip={selectedPayslip} onClose={() => setIsPayslipOpen(false)} />
         )}
       </Modal>
     </div>

@@ -12,6 +12,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Year;
 import java.util.List;
 
 @RestController
@@ -27,13 +28,15 @@ public class LeaveController {
     }
 
     @GetMapping("/balances/employee/{empId}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'HR_MANAGER', 'DEPARTMENT_MANAGER') or @employeeAccess.isSelf(#empId)")
     public ResponseEntity<ApiResponse<List<LeaveBalanceDto>>> getBalances(
             @PathVariable Long empId,
-            @RequestParam(required = false, defaultValue = "2026") Integer year) {
-        return ResponseEntity.ok(ApiResponse.success(leaveService.getLeaveBalances(empId, year)));
+            @RequestParam(required = false) Integer year) {
+        return ResponseEntity.ok(ApiResponse.success(leaveService.getLeaveBalances(empId, year != null ? year : Year.now().getValue())));
     }
 
     @PostMapping("/apply")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'HR_MANAGER', 'DEPARTMENT_MANAGER') or @employeeAccess.isSelf(#dto.empId)")
     public ResponseEntity<ApiResponse<LeaveRequestDto>> applyLeave(@Valid @RequestBody LeaveRequestDto dto) {
         LeaveRequestDto created = leaveService.applyLeave(dto);
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -47,6 +50,7 @@ public class LeaveController {
     }
 
     @GetMapping("/requests/employee/{empId}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'HR_MANAGER', 'DEPARTMENT_MANAGER') or @employeeAccess.isSelf(#empId)")
     public ResponseEntity<ApiResponse<List<LeaveRequestDto>>> getEmployeeRequests(@PathVariable Long empId) {
         return ResponseEntity.ok(ApiResponse.success(leaveService.getEmployeeLeaveRequests(empId)));
     }

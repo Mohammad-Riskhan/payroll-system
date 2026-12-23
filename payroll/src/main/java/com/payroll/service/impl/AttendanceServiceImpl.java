@@ -1,5 +1,6 @@
 package com.payroll.service.impl;
 
+import com.payroll.common.BadRequestException;
 import com.payroll.common.ResourceNotFoundException;
 import com.payroll.dto.AttendanceDto;
 import com.payroll.dto.OvertimeDto;
@@ -9,6 +10,8 @@ import com.payroll.entity.Overtime;
 import com.payroll.repository.AttendanceRepository;
 import com.payroll.repository.EmployeeRepository;
 import com.payroll.repository.OvertimeRepository;
+import com.payroll.repository.PayrollPeriodRepository;
+import com.payroll.service.AuditLogService;
 import com.payroll.service.AttendanceService;
 import com.payroll.statutory.StatutoryStrategyFactory;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -27,11 +31,14 @@ public class AttendanceServiceImpl implements AttendanceService {
     private final AttendanceRepository attendanceRepository;
     private final OvertimeRepository overtimeRepository;
     private final EmployeeRepository employeeRepository;
+    private final PayrollPeriodRepository periodRepository;
     private final StatutoryStrategyFactory statutoryStrategyFactory;
+    private final AuditLogService auditLogService;
 
     @Override
     @Transactional
     public AttendanceDto recordAttendance(AttendanceDto dto) {
+        requireOpenPeriod(dto.getPayPeriod());
         Employee employee = employeeRepository.findById(dto.getEmpId())
                 .orElseThrow(() -> new ResourceNotFoundException("Employee not found with id: " + dto.getEmpId()));
 
@@ -45,6 +52,7 @@ public class AttendanceServiceImpl implements AttendanceService {
         attendance.setNoPayDays(dto.getNoPayDays() != null ? dto.getNoPayDays() : BigDecimal.ZERO);
 
         Attendance saved = attendanceRepository.save(attendance);
+        auditLogService.logAction("RECORD", "Attendance", saved.getId());
         dto.setId(saved.getId());
         dto.setEmpNo(employee.getEmpNo());
         dto.setEmployeeName(employee.getFirstName() + " " + employee.getLastName());
@@ -86,15 +94,14 @@ public class AttendanceServiceImpl implements AttendanceService {
     @Override
     @Transactional
     public OvertimeDto recordOvertime(OvertimeDto dto) {
+        requireOpenPeriod(dto.getPayPeriod());
         Employee employee = employeeRepository.findById(dto.getEmpId())
                 .orElseThrow(() -> new ResourceNotFoundException("Employee not found with id: " + dto.getEmpId()));
 
-        // Computed using formula: (Basic Salary / 240) * 1.5 * OT Hours
-        BigDecimal otAmount = dto.getOtAmount();
-        if (otAmount == null || otAmount.compareTo(BigDecimal.ZERO) <= 0) {
-            otAmount = statutoryStrategyFactory.getDefaultStrategy()
-                    .calculateOvertime(employee.getBasicSalary(), dto.getOtHours(), LocalDate.now());
-        }
+        // Computed using formula: (Basic Salary / 240) * 1.5 * OT Hours, at the rates of the pay period
+        LocalDate periodEnd = YearMonth.parse(dto.getPayPeriod()).atEndOfMonth();
+        BigDecimal otAmount = statutoryStrategyFactory.getDefaultStrategy()
+                .calculateOvertime(employee.getBasicSalary(), dto.getOtHours(), periodEnd);
 
         Overtime overtime = overtimeRepository.findByEmployeeIdAndPayPeriod(dto.getEmpId(), dto.getPayPeriod())
                 .orElse(Overtime.builder()
@@ -106,6 +113,7 @@ public class AttendanceServiceImpl implements AttendanceService {
         overtime.setOtAmount(otAmount);
 
         Overtime saved = overtimeRepository.save(overtime);
+        auditLogService.logAction("RECORD", "Overtime", saved.getId());
         dto.setId(saved.getId());
         dto.setEmpNo(employee.getEmpNo());
         dto.setEmployeeName(employee.getFirstName() + " " + employee.getLastName());
@@ -143,5 +151,13 @@ public class AttendanceServiceImpl implements AttendanceService {
                         .otAmount(o.getOtAmount())
                         .build())
                 .orElse(null);
+    }
+
+    private void requireOpenPeriod(String payPeriod) {
+        periodRepository.findByPeriodCode(payPeriod)
+                .filter(p -> "LOCKED".equalsIgnoreCase(p.getStatus()))
+                .ifPresent(p -> {
+                    throw new BadRequestException("Payroll for " + payPeriod + " is locked; its attendance can no longer change");
+                });
     }
 }

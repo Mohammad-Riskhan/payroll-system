@@ -50,6 +50,7 @@ public class AuthServiceImpl implements AuthService {
                 .userId(userPrincipal.getId())
                 .username(userPrincipal.getUsername())
                 .email(userPrincipal.getEmail())
+                .employeeId(userPrincipal.getEmployeeId())
                 .roles(roles)
                 .build();
     }
@@ -67,12 +68,14 @@ public class AuthServiceImpl implements AuthService {
 
         List<String> roles = user.getRoles().stream()
                 .map(role -> role.getName().startsWith("ROLE_") ? role.getName() : "ROLE_" + role.getName())
+                .distinct()
                 .collect(Collectors.toList());
 
         return AuthResponse.builder()
                 .userId(user.getId())
                 .username(user.getUsername())
                 .email(user.getEmail())
+                .employeeId(user.getEmployee() != null ? user.getEmployee().getId() : null)
                 .roles(roles)
                 .build();
     }

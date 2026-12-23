@@ -1,4 +1,3 @@
-import React from 'react';
 
 export const StatCard = ({ label, value, sub, icon: Icon, color = 'indigo' }) => {
   return (

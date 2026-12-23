@@ -1,8 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { payrollApi } from '../api/payrollApi';
 import { reportApi } from '../api/reportApi';
+import { downloadBankCsv } from '../utils/downloadBankCsv';
 import { useAuth } from '../context/AuthContext';
 import { Modal } from '../components/Modal';
+import { errorMessage, nullIfNotFound } from '../utils/apiError';
+import { currentPeriod, payPeriods } from '../utils/periods';
+import { PayslipSheet } from '../components/PayslipSheet';
 import {
   Calculator,
   Lock,
@@ -11,36 +16,37 @@ import {
   CheckCircle2,
   AlertTriangle,
   FileText,
-  DollarSign,
-  Printer,
-  Shield,
   Building,
   RefreshCw
 } from 'lucide-react';
 
 export const PayrollRunView = () => {
   const { hasRole } = useAuth();
-  const [periodCode, setPeriodCode] = useState('2026-10');
+  const location = useLocation();
+  const [periodCode, setPeriodCode] = useState(location.state?.period || currentPeriod());
   const [payrollRun, setPayrollRun] = useState(null);
   const [runLines, setRunLines] = useState([]);
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState(null);
+  const [bankBatch, setBankBatch] = useState(null);
+  const canPay = hasRole('PAYROLL_OFFICER') || hasRole('ACCOUNTANT');
 
   // Payslip Modal State
   const [selectedPayslip, setSelectedPayslip] = useState(null);
   const [isPayslipOpen, setIsPayslipOpen] = useState(false);
   const [payslipLoading, setPayslipLoading] = useState(false);
 
-  useEffect(() => {
-    loadPayrollData(periodCode);
-  }, [periodCode]);
-
   const loadPayrollData = async (period) => {
     setLoading(true);
     setFeedback(null);
+    setBankBatch(null);
     try {
-      const res = await payrollApi.getRunByPeriod(period);
+      const res = await nullIfNotFound(payrollApi.getRunByPeriod(period));
       setPayrollRun(res.data);
+      if (canPay && res.data?.status === 'LOCKED') {
+        const batchRes = await payrollApi.getBankBatches(res.data.id);
+        setBankBatch(batchRes.data?.[0] || null);
+      }
       if (res.data?.id) {
         const linesRes = await payrollApi.getRunLines(res.data.id);
         setRunLines(linesRes.data || []);
@@ -48,13 +54,19 @@ export const PayrollRunView = () => {
         setRunLines([]);
       }
     } catch (err) {
-      // Period not calculated yet
       setPayrollRun(null);
       setRunLines([]);
+      setFeedback({ type: 'error', text: errorMessage(err, 'Failed to load the payroll run.') });
     } finally {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- shows the loading state while fetching
+    loadPayrollData(periodCode);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the loader is new on every render; only the period matters
+  }, [periodCode]);
 
   const handleCalculatePayroll = async () => {
     setLoading(true);
@@ -97,9 +109,18 @@ export const PayrollRunView = () => {
     if (!payrollRun?.id) return;
     try {
       const res = await payrollApi.generateBankBatch(payrollRun.id);
+      setBankBatch(res.data);
       setFeedback({ type: 'success', text: `Bank Transfer Batch '${res.data.name}' generated successfully!` });
     } catch (err) {
-      setFeedback({ type: 'error', text: 'Failed to generate bank transfer batch.' });
+      setFeedback({ type: 'error', text: err.response?.data?.message || 'Failed to generate bank transfer batch.' });
+    }
+  };
+
+  const handleDownloadCsv = async () => {
+    try {
+      await downloadBankCsv(payrollRun.id);
+    } catch (err) {
+      setFeedback({ type: 'error', text: err.message });
     }
   };
 
@@ -110,7 +131,8 @@ export const PayrollRunView = () => {
       const res = await reportApi.getEmployeePayslip(empId, periodCode);
       setSelectedPayslip(res.data);
     } catch (err) {
-      console.error(err);
+      setIsPayslipOpen(false);
+      setFeedback({ type: 'error', text: errorMessage(err, 'Failed to load the payslip.') });
     } finally {
       setPayslipLoading(false);
     }
@@ -140,12 +162,13 @@ export const PayrollRunView = () => {
             <select
               value={periodCode}
               onChange={(e) => setPeriodCode(e.target.value)}
+              disabled={loading}
               className="mono font-semibold"
               style={{ background: 'transparent', border: 'none', color: '#fff', fontSize: '0.9rem', outline: 'none', cursor: 'pointer' }}
             >
-              <option value="2026-10" style={{ background: '#1e293b' }}>2026-10 (Current)</option>
-              <option value="2026-09" style={{ background: '#1e293b' }}>2026-09 (Previous)</option>
-              <option value="2026-11" style={{ background: '#1e293b' }}>2026-11 (Next Period)</option>
+              {payPeriods(periodCode).map((p) => (
+                <option key={p} value={p} style={{ background: '#1e293b' }}>{p}</option>
+              ))}
             </select>
           </div>
 
@@ -173,16 +196,22 @@ export const PayrollRunView = () => {
             </button>
           )}
 
-          {payrollRun && (
-            <a
-              href={reportApi.downloadBankTransferCsvUrl(payrollRun.id)}
-              className="btn btn-secondary"
-              target="_blank"
-              rel="noreferrer"
-            >
-              <Download size={18} />
-              <span>Download Bank CSV</span>
-            </a>
+          {isLocked && canPay && (
+            <>
+              <button
+                onClick={handleGenerateBankBatch}
+                className="btn btn-secondary"
+                disabled={loading || !!bankBatch}
+                title={bankBatch ? `${bankBatch.name}: ${formatLKR(bankBatch.totalAmount)}` : 'Record the salary transfer for this run'}
+              >
+                <Building size={18} />
+                <span>{bankBatch ? 'Bank Batch Created' : 'Create Bank Batch'}</span>
+              </button>
+              <button onClick={handleDownloadCsv} className="btn btn-secondary">
+                <Download size={18} />
+                <span>Download Bank CSV</span>
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -294,6 +323,9 @@ export const PayrollRunView = () => {
                     </td>
                     <td className="mono text-right font-semibold" style={{ color: '#34d399', fontSize: '0.95rem' }}>
                       {formatLKR(line.netPay)}
+                      {line.shortfall > 0 && (
+                        <div style={{ fontSize: '0.7rem', color: '#f87171' }}>Deductions exceed pay by {formatLKR(line.shortfall)}</div>
+                      )}
                     </td>
                     <td style={{ textAlign: 'center' }}>
                       <button
@@ -318,7 +350,7 @@ export const PayrollRunView = () => {
         isOpen={isPayslipOpen}
         onClose={() => setIsPayslipOpen(false)}
         title="Official Sri Lankan Employee Payslip"
-        subtitle={`Period: ${periodCode} • Lanka Precision Technologies (Pvt) Ltd`}
+        subtitle={`Period: ${periodCode}`}
         maxWidth="750px"
       >
         {payslipLoading ? (
@@ -327,137 +359,7 @@ export const PayrollRunView = () => {
             <p>Loading payslip details...</p>
           </div>
         ) : selectedPayslip ? (
-          <div>
-            {/* Printable Payslip Sheet */}
-            <div className="payslip-sheet" style={{
-              background: '#0f172a',
-              border: '1px solid var(--border-color)',
-              borderRadius: '12px',
-              padding: '1.75rem',
-            }}>
-              {/* Header */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '2px solid rgba(255,255,255,0.1)', paddingBottom: '1rem', marginBottom: '1.25rem' }}>
-                <div>
-                  <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#fff' }}>Lanka Precision Technologies (Pvt) Ltd</h3>
-                  <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Corporate Head Office, Colombo 03, Sri Lanka</p>
-                  <p style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>EPF Reg No: EPF/COL/98765 • Company Reg: PV00234567</p>
-                </div>
-                <div style={{ textAlign: 'right' }}>
-                  <div className="badge badge-emerald">CONFIDENTIAL PAYSLIP</div>
-                  <div className="mono font-semibold" style={{ fontSize: '1.1rem', marginTop: '0.4rem' }}>{selectedPayslip.payPeriod}</div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>Issued: {selectedPayslip.issuedDate}</div>
-                </div>
-              </div>
-
-              {/* Employee Meta Grid */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.85rem', background: 'rgba(255,255,255,0.02)', padding: '1rem', borderRadius: '8px', marginBottom: '1.25rem' }}>
-                <div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>EMPLOYEE NAME & NUMBER</div>
-                  <div style={{ fontWeight: 600, color: '#fff' }}>{selectedPayslip.employeeName} ({selectedPayslip.empNo})</div>
-                </div>
-                <div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>NIC / TAX IDENTIFIER</div>
-                  <div className="mono" style={{ fontWeight: 600, color: '#fff' }}>{selectedPayslip.nic}</div>
-                </div>
-                <div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>DEPARTMENT & DESIGNATION</div>
-                  <div style={{ color: '#fff' }}>{selectedPayslip.department} — {selectedPayslip.designation}</div>
-                </div>
-                <div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>BANK REMITTANCE ACCOUNT</div>
-                  <div className="mono" style={{ color: '#fff' }}>{selectedPayslip.bankName} • {selectedPayslip.accountNo}</div>
-                </div>
-              </div>
-
-              {/* Dual Column: Earnings vs Deductions */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem', marginBottom: '1.25rem' }}>
-                {/* Earnings Column */}
-                <div style={{ background: 'rgba(16, 185, 129, 0.04)', border: '1px solid rgba(16, 185, 129, 0.2)', borderRadius: '8px', padding: '1rem' }}>
-                  <div style={{ fontWeight: 700, fontSize: '0.85rem', color: '#34d399', textTransform: 'uppercase', marginBottom: '0.75rem', borderBottom: '1px solid rgba(16, 185, 129, 0.2)', paddingBottom: '0.35rem' }}>
-                    Earnings & Allowances
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                    {selectedPayslip.earnings?.map((item, idx) => (
-                      <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem' }}>
-                        <span style={{ color: 'var(--text-muted)' }}>{item.componentName}</span>
-                        <span className="mono font-semibold">{formatLKR(item.amount)}</span>
-                      </div>
-                    ))}
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '1rem', paddingTop: '0.5rem', borderTop: '1px solid rgba(16, 185, 129, 0.2)', fontWeight: 700 }}>
-                    <span>Total Gross</span>
-                    <span className="mono" style={{ color: '#34d399' }}>{formatLKR(selectedPayslip.grossEarnings)}</span>
-                  </div>
-                </div>
-
-                {/* Deductions Column */}
-                <div style={{ background: 'rgba(239, 68, 68, 0.04)', border: '1px solid rgba(239, 68, 68, 0.2)', borderRadius: '8px', padding: '1rem' }}>
-                  <div style={{ fontWeight: 700, fontSize: '0.85rem', color: '#f87171', textTransform: 'uppercase', marginBottom: '0.75rem', borderBottom: '1px solid rgba(239, 68, 68, 0.2)', paddingBottom: '0.35rem' }}>
-                    Deductions & Statutory
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                    {selectedPayslip.deductions?.map((item, idx) => (
-                      <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem' }}>
-                        <span style={{ color: 'var(--text-muted)' }}>{item.componentName}</span>
-                        <span className="mono font-semibold" style={{ color: '#f87171' }}>{formatLKR(item.amount)}</span>
-                      </div>
-                    ))}
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '1rem', paddingTop: '0.5rem', borderTop: '1px solid rgba(239, 68, 68, 0.2)', fontWeight: 700 }}>
-                    <span>Total Deductions</span>
-                    <span className="mono" style={{ color: '#f87171' }}>{formatLKR(selectedPayslip.totalDeductions)}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Net Payout Banner */}
-              <div style={{
-                background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.15) 0%, rgba(99, 102, 241, 0.15) 100%)',
-                border: '1px solid rgba(16, 185, 129, 0.3)',
-                borderRadius: '8px',
-                padding: '1rem 1.25rem',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginBottom: '1rem',
-              }}>
-                <div>
-                  <div style={{ fontSize: '0.8rem', color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>NET REMITTANCE AMOUNT</div>
-                  <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Direct Credit to Bank Account</div>
-                </div>
-                <div className="mono" style={{ fontSize: '1.6rem', fontWeight: 800, color: '#34d399' }}>
-                  {formatLKR(selectedPayslip.netPay)}
-                </div>
-              </div>
-
-              {/* Employer Statutory Contributions Footer (Non-deductible from employee) */}
-              <div style={{ background: 'rgba(255,255,255,0.02)', padding: '0.85rem', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
-                <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-dim)', textTransform: 'uppercase', marginBottom: '0.4rem' }}>
-                  Employer Statutory Contributions (Not Deducted From Pay)
-                </div>
-                <div style={{ display: 'flex', gap: '2rem', fontSize: '0.825rem' }}>
-                  <div>
-                    <span style={{ color: 'var(--text-muted)' }}>EPF Employer (12%): </span>
-                    <strong className="mono" style={{ color: '#818cf8' }}>{formatLKR(selectedPayslip.employerEpf)}</strong>
-                  </div>
-                  <div>
-                    <span style={{ color: 'var(--text-muted)' }}>ETF Employer (3%): </span>
-                    <strong className="mono" style={{ color: '#34d399' }}>{formatLKR(selectedPayslip.employerEtf)}</strong>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="modal-footer no-print" style={{ margin: '1.25rem -1.5rem -1.5rem', padding: '1rem 1.5rem' }}>
-              <button onClick={() => window.print()} className="btn btn-primary">
-                <Printer size={16} />
-                <span>Print Official Payslip</span>
-              </button>
-              <button onClick={() => setIsPayslipOpen(false)} className="btn btn-secondary">
-                Close
-              </button>
-            </div>
-          </div>
+          <PayslipSheet payslip={selectedPayslip} onClose={() => setIsPayslipOpen(false)} />
         ) : null}
       </Modal>
     </div>

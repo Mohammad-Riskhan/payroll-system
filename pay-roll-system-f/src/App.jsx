@@ -1,8 +1,8 @@
-import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { Sidebar } from './components/Sidebar';
 import { Navbar } from './components/Navbar';
+import { PAGE_ROLES } from './config/pageRoles';
 import { LoginView } from './views/LoginView';
 import { DashboardView } from './views/DashboardView';
 import { EmployeesView } from './views/EmployeesView';
@@ -12,6 +12,7 @@ import { LoansView } from './views/LoansView';
 import { StatutoryRulesView } from './views/StatutoryRulesView';
 import { ReportsPayslipsView } from './views/ReportsPayslipsView';
 import { AuditLogsView } from './views/AuditLogsView';
+import { MyPortalView } from './views/MyPortalView';
 
 // Protected Layout Component
 const AppLayout = ({ children }) => {
@@ -51,11 +52,23 @@ const AppLayout = ({ children }) => {
     <div className="app-container">
       <Sidebar />
       <div className="main-content">
-        <Navbar currentPeriod="2026-10" />
+        <Navbar />
         <main>{children}</main>
       </div>
     </div>
   );
+};
+
+const HomePage = () => {
+  const { isStaff } = useAuth();
+  return isStaff ? <DashboardView /> : <MyPortalView />;
+};
+
+// Back-office pages: anyone without a role for the page is sent to their start page
+const StaffPage = ({ path, children }) => {
+  const { user, hasRole } = useAuth();
+  const allowed = PAGE_ROLES[path].some(hasRole);
+  return <AppLayout>{user && !allowed ? <Navigate to="/" replace /> : children}</AppLayout>;
 };
 
 export default function App() {
@@ -64,14 +77,14 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<LoginView />} />
-          <Route path="/" element={<AppLayout><DashboardView /></AppLayout>} />
-          <Route path="/employees" element={<AppLayout><EmployeesView /></AppLayout>} />
-          <Route path="/payroll" element={<AppLayout><PayrollRunView /></AppLayout>} />
-          <Route path="/attendance-leaves" element={<AppLayout><AttendanceLeaveView /></AppLayout>} />
-          <Route path="/loans" element={<AppLayout><LoansView /></AppLayout>} />
-          <Route path="/statutory-rules" element={<AppLayout><StatutoryRulesView /></AppLayout>} />
-          <Route path="/reports" element={<AppLayout><ReportsPayslipsView /></AppLayout>} />
-          <Route path="/audit-logs" element={<AppLayout><AuditLogsView /></AppLayout>} />
+          <Route path="/" element={<AppLayout><HomePage /></AppLayout>} />
+          <Route path="/employees" element={<StaffPage path="/employees"><EmployeesView /></StaffPage>} />
+          <Route path="/payroll" element={<StaffPage path="/payroll"><PayrollRunView /></StaffPage>} />
+          <Route path="/attendance-leaves" element={<StaffPage path="/attendance-leaves"><AttendanceLeaveView /></StaffPage>} />
+          <Route path="/loans" element={<StaffPage path="/loans"><LoansView /></StaffPage>} />
+          <Route path="/statutory-rules" element={<StaffPage path="/statutory-rules"><StatutoryRulesView /></StaffPage>} />
+          <Route path="/reports" element={<StaffPage path="/reports"><ReportsPayslipsView /></StaffPage>} />
+          <Route path="/audit-logs" element={<StaffPage path="/audit-logs"><AuditLogsView /></StaffPage>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>

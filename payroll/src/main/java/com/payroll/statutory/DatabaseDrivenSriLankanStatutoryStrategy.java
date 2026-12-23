@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.Optional;
 
 @Slf4j
 @Component("sriLankanStatutoryStrategy")
@@ -21,7 +22,15 @@ public class DatabaseDrivenSriLankanStatutoryStrategy implements StatutoryCalcul
     private static final BigDecimal DEFAULT_EPF_EMPLOYER_RATE = new BigDecimal("12.00");
     private static final BigDecimal DEFAULT_ETF_EMPLOYER_RATE = new BigDecimal("3.00");
     private static final BigDecimal DEFAULT_APIT_RELIEF = new BigDecimal("150000.00");
-    private static final BigDecimal DEFAULT_SLAB_SIZE = new BigDecimal("41666.67");
+    /** APIT bands from 1 April 2025; a size of zero means the band is not in use. */
+    private static final BigDecimal[] DEFAULT_SLAB_SIZES = {
+            new BigDecimal("83333.33"), new BigDecimal("41666.67"), new BigDecimal("41666.67"),
+            new BigDecimal("41666.67"), BigDecimal.ZERO
+    };
+    private static final BigDecimal[] DEFAULT_SLAB_RATES = {
+            new BigDecimal("6.00"), new BigDecimal("18.00"), new BigDecimal("24.00"),
+            new BigDecimal("30.00"), new BigDecimal("36.00")
+    };
     private static final BigDecimal DEFAULT_OT_HOURS_DIVISOR = new BigDecimal("240.00");
     private static final BigDecimal DEFAULT_OT_MULTIPLIER = new BigDecimal("1.50");
     private static final BigDecimal PERCENT_DIVISOR = new BigDecimal("100.00");
@@ -31,10 +40,20 @@ public class DatabaseDrivenSriLankanStatutoryStrategy implements StatutoryCalcul
         return "SRI_LANKA_STATUTORY_STRATEGY";
     }
 
-    private BigDecimal getRuleValue(String ruleType, LocalDate date, BigDecimal defaultValue) {
+    private Optional<BigDecimal> findRuleValue(String ruleType, LocalDate date) {
         return statutoryRuleRepository.findLatestActiveRule(ruleType, date)
-                .map(StatutoryRule::getRateOrSlabValue)
-                .orElse(defaultValue);
+                .map(StatutoryRule::getRateOrSlabValue);
+    }
+
+    private BigDecimal getRuleValue(String ruleType, LocalDate date, BigDecimal defaultValue) {
+        return findRuleValue(ruleType, date).orElse(defaultValue);
+    }
+
+    /** Band-specific size, or the single size that applied to all bands before April 2025. */
+    private BigDecimal getSlabSize(int slab, LocalDate date) {
+        return findRuleValue("APIT_SLAB_SIZE_" + slab, date)
+                .or(() -> findRuleValue("APIT_SLAB_SIZE", date))
+                .orElse(DEFAULT_SLAB_SIZES[slab - 1]);
     }
 
     @Override
@@ -79,24 +98,16 @@ public class DatabaseDrivenSriLankanStatutoryStrategy implements StatutoryCalcul
         }
 
         BigDecimal remainingTaxable = taxableEarnings.subtract(relief);
-        BigDecimal slabSize = getRuleValue("APIT_SLAB_SIZE", effectiveDate, DEFAULT_SLAB_SIZE);
-
-        BigDecimal[] slabRates = new BigDecimal[]{
-                getRuleValue("APIT_RATE_SLAB_1", effectiveDate, new BigDecimal("6.00")),
-                getRuleValue("APIT_RATE_SLAB_2", effectiveDate, new BigDecimal("12.00")),
-                getRuleValue("APIT_RATE_SLAB_3", effectiveDate, new BigDecimal("18.00")),
-                getRuleValue("APIT_RATE_SLAB_4", effectiveDate, new BigDecimal("24.00")),
-                getRuleValue("APIT_RATE_SLAB_5", effectiveDate, new BigDecimal("30.00"))
-        };
         BigDecimal maxRate = getRuleValue("APIT_RATE_MAX", effectiveDate, new BigDecimal("36.00"));
 
         BigDecimal totalTax = BigDecimal.ZERO;
 
-        for (BigDecimal rate : slabRates) {
+        for (int slab = 1; slab <= DEFAULT_SLAB_RATES.length; slab++) {
             if (remainingTaxable.compareTo(BigDecimal.ZERO) <= 0) {
                 break;
             }
-            BigDecimal taxableChunk = remainingTaxable.min(slabSize);
+            BigDecimal rate = getRuleValue("APIT_RATE_SLAB_" + slab, effectiveDate, DEFAULT_SLAB_RATES[slab - 1]);
+            BigDecimal taxableChunk = remainingTaxable.min(getSlabSize(slab, effectiveDate));
             BigDecimal taxChunk = taxableChunk.multiply(rate).divide(PERCENT_DIVISOR, 4, RoundingMode.HALF_UP);
             totalTax = totalTax.add(taxChunk);
             remainingTaxable = remainingTaxable.subtract(taxableChunk);

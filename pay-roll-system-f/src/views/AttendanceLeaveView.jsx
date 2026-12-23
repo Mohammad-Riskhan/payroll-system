@@ -1,9 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { attendanceApi } from '../api/attendanceApi';
 import { leaveApi } from '../api/leaveApi';
 import { employeeApi } from '../api/employeeApi';
 import { useAuth } from '../context/AuthContext';
 import { Modal } from '../components/Modal';
+import { errorMessage } from '../utils/apiError';
+import { currentPeriod, payPeriods } from '../utils/periods';
 import {
   CalendarCheck2,
   Clock,
@@ -11,15 +13,15 @@ import {
   CheckCircle2,
   XCircle,
   AlertCircle,
-  FileText,
-  User,
   Calendar
 } from 'lucide-react';
 
 export const AttendanceLeaveView = () => {
-  const { user, hasRole } = useAuth();
+  const { hasRole } = useAuth();
+  // Payroll officers may look at attendance, but only these roles record it and handle leave
+  const canManage = hasRole('HR_MANAGER') || hasRole('DEPARTMENT_MANAGER');
   const [activeTab, setActiveTab] = useState('attendance');
-  const [payPeriod, setPayPeriod] = useState('2026-10');
+  const [payPeriod, setPayPeriod] = useState(currentPeriod());
   const [employees, setEmployees] = useState([]);
   const [attendanceList, setAttendanceList] = useState([]);
   const [overtimeList, setOvertimeList] = useState([]);
@@ -51,18 +53,14 @@ export const AttendanceLeaveView = () => {
     endDate: new Date().toISOString().split('T')[0],
   });
 
-  useEffect(() => {
-    loadAllData();
-  }, [payPeriod]);
-
   const loadAllData = async () => {
     try {
       const [empRes, attRes, otRes, lReqRes, lTypeRes] = await Promise.all([
         employeeApi.getAll(),
-        attendanceApi.getPeriodAttendance(payPeriod).catch(() => ({ data: [] })),
-        attendanceApi.getPeriodOvertime(payPeriod).catch(() => ({ data: [] })),
-        leaveApi.getAllRequests().catch(() => ({ data: [] })),
-        leaveApi.getTypes().catch(() => ({ data: [] })),
+        attendanceApi.getPeriodAttendance(payPeriod),
+        attendanceApi.getPeriodOvertime(payPeriod),
+        canManage ? leaveApi.getAllRequests() : { data: [] },
+        leaveApi.getTypes(),
       ]);
       setEmployees(empRes.data || []);
       setAttendanceList(attRes.data || []);
@@ -79,9 +77,15 @@ export const AttendanceLeaveView = () => {
         setLeaveForm(prev => ({ ...prev, leaveTypeId: lTypeRes.data[0].id }));
       }
     } catch (err) {
-      console.error(err);
+      setFeedback({ type: 'error', text: errorMessage(err, 'Failed to load attendance and leave.') });
     }
   };
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- shows the loading state while fetching
+    loadAllData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the loader is new on every render; only the period matters
+  }, [payPeriod]);
 
   const handleRecordAttendance = async (e) => {
     e.preventDefault();
@@ -96,7 +100,7 @@ export const AttendanceLeaveView = () => {
       setIsAttendanceModalOpen(false);
       loadAllData();
     } catch (err) {
-      setFeedback({ type: 'error', text: 'Failed to record attendance.' });
+      setFeedback({ type: 'error', text: err.response?.data?.message || 'Failed to record attendance.' });
     }
   };
 
@@ -112,7 +116,7 @@ export const AttendanceLeaveView = () => {
       setIsOtModalOpen(false);
       loadAllData();
     } catch (err) {
-      setFeedback({ type: 'error', text: 'Failed to log overtime.' });
+      setFeedback({ type: 'error', text: err.response?.data?.message || 'Failed to log overtime.' });
     }
   };
 
@@ -139,7 +143,7 @@ export const AttendanceLeaveView = () => {
       setFeedback({ type: 'success', text: `Leave request marked as ${status}.` });
       loadAllData();
     } catch (err) {
-      setFeedback({ type: 'error', text: 'Failed to update leave status.' });
+      setFeedback({ type: 'error', text: err.response?.data?.message || 'Failed to update leave status.' });
     }
   };
 
@@ -167,19 +171,20 @@ export const AttendanceLeaveView = () => {
               className="mono font-semibold"
               style={{ background: 'transparent', border: 'none', color: '#fff', fontSize: '0.9rem', outline: 'none', cursor: 'pointer' }}
             >
-              <option value="2026-10" style={{ background: '#1e293b' }}>2026-10</option>
-              <option value="2026-09" style={{ background: '#1e293b' }}>2026-09</option>
+              {payPeriods(payPeriod).map((p) => (
+                <option key={p} value={p} style={{ background: '#1e293b' }}>{p}</option>
+              ))}
             </select>
           </div>
 
-          {activeTab === 'attendance' && (
+          {canManage && activeTab === 'attendance' && (
             <button onClick={() => setIsAttendanceModalOpen(true)} className="btn btn-primary">
               <Plus size={16} />
               <span>Record Worked/No-Pay</span>
             </button>
           )}
 
-          {activeTab === 'overtime' && (
+          {canManage && activeTab === 'overtime' && (
             <button onClick={() => setIsOtModalOpen(true)} className="btn btn-primary">
               <Clock size={16} />
               <span>Log OT Hours</span>
@@ -228,13 +233,15 @@ export const AttendanceLeaveView = () => {
           <Clock size={16} />
           <span>Statutory Overtime Log ({overtimeList.length})</span>
         </button>
-        <button
-          onClick={() => setActiveTab('leaves')}
-          className={`tab-btn ${activeTab === 'leaves' ? 'active' : ''}`}
-        >
-          <Calendar size={16} />
-          <span>Leave Requests & Balances ({leaveRequests.length})</span>
-        </button>
+        {canManage && (
+          <button
+            onClick={() => setActiveTab('leaves')}
+            className={`tab-btn ${activeTab === 'leaves' ? 'active' : ''}`}
+          >
+            <Calendar size={16} />
+            <span>Leave Requests ({leaveRequests.length})</span>
+          </button>
+        )}
       </div>
 
       {/* Tab 1: Attendance Table */}
@@ -383,6 +390,14 @@ export const AttendanceLeaveView = () => {
                               <span>Reject</span>
                             </button>
                           </div>
+                        ) : (hasRole('HR_MANAGER') || hasRole('DEPARTMENT_MANAGER')) && req.status === 'APPROVED' ? (
+                          <button
+                            onClick={() => window.confirm('Cancel this approved leave and give the days back?') && handleUpdateLeaveStatus(req.id, 'REJECTED')}
+                            className="btn btn-secondary btn-sm"
+                          >
+                            <XCircle size={14} />
+                            <span>Cancel Leave</span>
+                          </button>
                         ) : (
                           <span style={{ fontSize: '0.8rem', color: 'var(--text-dim)' }}>Processed</span>
                         )}

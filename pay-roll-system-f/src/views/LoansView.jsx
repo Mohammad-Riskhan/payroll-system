@@ -1,16 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { loanApi } from '../api/loanApi';
 import { employeeApi } from '../api/employeeApi';
 import { useAuth } from '../context/AuthContext';
 import { Modal } from '../components/Modal';
+import { errorMessage } from '../utils/apiError';
 import {
-  Coins,
   Plus,
   CheckCircle2,
-  AlertCircle,
-  CreditCard,
-  User,
-  Calendar
+  AlertCircle
 } from 'lucide-react';
 
 export const LoansView = () => {
@@ -30,10 +27,6 @@ export const LoansView = () => {
     remainingInstallments: '12',
   });
 
-  useEffect(() => {
-    loadLoans();
-  }, []);
-
   const loadLoans = async () => {
     setLoading(true);
     try {
@@ -42,16 +35,22 @@ export const LoansView = () => {
         employeeApi.getAll(),
       ]);
       setLoans(loanRes.data || []);
-      setEmployees(empRes.data || []);
-      if (empRes.data?.length > 0) {
-        setLoanForm(prev => ({ ...prev, empId: empRes.data[0].id }));
+      const activeEmployees = (empRes.data || []).filter(e => e.active);
+      setEmployees(activeEmployees);
+      if (activeEmployees.length > 0) {
+        setLoanForm(prev => ({ ...prev, empId: activeEmployees[0].id }));
       }
     } catch (err) {
-      console.error(err);
+      setFeedback({ type: 'error', text: errorMessage(err, 'Failed to load loans.') });
     } finally {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- shows the loading state while fetching
+    loadLoans();
+  }, []);
 
   const handleCreateLoan = async (e) => {
     e.preventDefault();
@@ -67,7 +66,7 @@ export const LoansView = () => {
       setIsModalOpen(false);
       loadLoans();
     } catch (err) {
-      setFeedback({ type: 'error', text: 'Failed to create loan.' });
+      setFeedback({ type: 'error', text: err.response?.data?.message || 'Failed to create loan.' });
     }
   };
 
@@ -130,7 +129,7 @@ export const LoansView = () => {
               {loans.length === 0 ? (
                 <tr>
                   <td colSpan="7" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>
-                    No active staff loans recorded. Click "Issue Staff Loan" to approve a loan.
+                    {loading ? 'Loading loans...' : 'No active staff loans recorded. Click "Issue Staff Loan" to approve a loan.'}
                   </td>
                 </tr>
               ) : (
