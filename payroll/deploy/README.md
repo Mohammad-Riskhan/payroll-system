@@ -100,7 +100,7 @@ The first start creates accounts with a publicly known password. Do this **befor
 sudo mysql payroll -e "UPDATE users SET is_active = 0 WHERE username IN ('hrmanager','payrollofficer','accountant','deptmanager','employee'); SELECT username, is_active FROM users;"
 ```
 
-The public demo login uses `employee` with a password of its own. Only that account may be enabled again, and only while there is no real data.
+The public demo login uses `admin` with a password of its own, which gives every visitor full access. Use it only while there is no real data. `superadmin` stays private.
 
 `admin` and `superadmin` get the password from `ADMIN_INITIAL_PASSWORD`. Check that the log has no line `still uses the demo password`.
 

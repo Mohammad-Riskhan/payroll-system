@@ -7,10 +7,10 @@ const ALL_ACCOUNTS = [
   { label: 'Employee', username: 'employee', role: 'EMPLOYEE', desc: 'Self-Service Payslips & Leave Requests' },
 ];
 
-// The development server offers every seeded login. The public site offers only the employee, who sees
-// nothing but their own records, and only while VITE_DEMO_PASSWORD is set in .env.production.
+// The development server offers every seeded login. The public site offers the administrator, so every
+// visitor has full access, and only while VITE_DEMO_PASSWORD is set in .env.production.
 export const DEMO_PASSWORD = import.meta.env.DEV ? 'Admin@123' : import.meta.env.VITE_DEMO_PASSWORD || '';
 
 export const DEMO_ACCOUNTS = import.meta.env.DEV
   ? ALL_ACCOUNTS
-  : ALL_ACCOUNTS.filter((account) => DEMO_PASSWORD && account.role === 'EMPLOYEE');
+  : ALL_ACCOUNTS.filter((account) => DEMO_PASSWORD && account.role === 'SUPER_ADMIN');
