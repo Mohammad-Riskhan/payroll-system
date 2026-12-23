@@ -4,6 +4,7 @@ import { payrollApi } from '../api/payrollApi';
 import { downloadBankCsv } from '../utils/downloadBankCsv';
 import { useAuth } from '../context/AuthContext';
 import { Modal } from '../components/Modal';
+import { PayslipSheet } from '../components/PayslipSheet';
 import {
   FileSpreadsheet,
   Printer,
@@ -312,133 +313,11 @@ export const ReportsPayslipsView = () => {
         isOpen={isPayslipOpen}
         onClose={() => setIsPayslipOpen(false)}
         title="Official Sri Lankan Employee Payslip"
-        subtitle={`Period: ${periodCode} • Lanka Precision Technologies (Pvt) Ltd`}
+        subtitle={`Period: ${periodCode}`}
         maxWidth="750px"
       >
         {selectedPayslip && (
-          <div>
-            <div className="payslip-sheet" style={{
-              background: '#0f172a',
-              border: '1px solid var(--border-color)',
-              borderRadius: '12px',
-              padding: '1.75rem',
-            }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '2px solid rgba(255,255,255,0.1)', paddingBottom: '1rem', marginBottom: '1.25rem' }}>
-                <div>
-                  <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#fff' }}>Lanka Precision Technologies (Pvt) Ltd</h3>
-                  <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Colombo Corporate Office, Colombo 03</p>
-                  <p style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>EPF Reg: EPF/COL/98765 • Company Reg: PV00234567</p>
-                </div>
-                <div style={{ textAlign: 'right' }}>
-                  <div className="badge badge-emerald">OFFICIAL PAYSLIP</div>
-                  <div className="mono font-semibold" style={{ fontSize: '1.1rem', marginTop: '0.4rem' }}>{selectedPayslip.payPeriod}</div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>Issued: {selectedPayslip.issuedDate}</div>
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.85rem', background: 'rgba(255,255,255,0.02)', padding: '1rem', borderRadius: '8px', marginBottom: '1.25rem' }}>
-                <div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>EMPLOYEE NAME & NUMBER</div>
-                  <div style={{ fontWeight: 600, color: '#fff' }}>{selectedPayslip.employeeName} ({selectedPayslip.empNo})</div>
-                </div>
-                <div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>NIC NO.</div>
-                  <div className="mono" style={{ fontWeight: 600, color: '#fff' }}>{selectedPayslip.nic}</div>
-                </div>
-                <div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>DEPARTMENT & DESIGNATION</div>
-                  <div style={{ color: '#fff' }}>{selectedPayslip.department} — {selectedPayslip.designation}</div>
-                </div>
-                <div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>BANK REMITTANCE ACCOUNT</div>
-                  <div className="mono" style={{ color: '#fff' }}>{selectedPayslip.bankName} • {selectedPayslip.accountNo}</div>
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem', marginBottom: '1.25rem' }}>
-                <div style={{ background: 'rgba(16, 185, 129, 0.04)', border: '1px solid rgba(16, 185, 129, 0.2)', borderRadius: '8px', padding: '1rem' }}>
-                  <div style={{ fontWeight: 700, fontSize: '0.85rem', color: '#34d399', textTransform: 'uppercase', marginBottom: '0.75rem' }}>
-                    Earnings & Allowances
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                    {selectedPayslip.earnings?.map((item, idx) => (
-                      <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem' }}>
-                        <span style={{ color: 'var(--text-muted)' }}>{item.componentName}</span>
-                        <span className="mono font-semibold">{formatLKR(item.amount)}</span>
-                      </div>
-                    ))}
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '1rem', paddingTop: '0.5rem', borderTop: '1px solid rgba(16, 185, 129, 0.2)', fontWeight: 700 }}>
-                    <span>Total Gross</span>
-                    <span className="mono" style={{ color: '#34d399' }}>{formatLKR(selectedPayslip.grossEarnings)}</span>
-                  </div>
-                </div>
-
-                <div style={{ background: 'rgba(239, 68, 68, 0.04)', border: '1px solid rgba(239, 68, 68, 0.2)', borderRadius: '8px', padding: '1rem' }}>
-                  <div style={{ fontWeight: 700, fontSize: '0.85rem', color: '#f87171', textTransform: 'uppercase', marginBottom: '0.75rem' }}>
-                    Deductions & Statutory
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                    {selectedPayslip.deductions?.map((item, idx) => (
-                      <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem' }}>
-                        <span style={{ color: 'var(--text-muted)' }}>{item.componentName}</span>
-                        <span className="mono font-semibold" style={{ color: '#f87171' }}>{formatLKR(item.amount)}</span>
-                      </div>
-                    ))}
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '1rem', paddingTop: '0.5rem', borderTop: '1px solid rgba(239, 68, 68, 0.2)', fontWeight: 700 }}>
-                    <span>Total Deductions</span>
-                    <span className="mono" style={{ color: '#f87171' }}>{formatLKR(selectedPayslip.totalDeductions)}</span>
-                  </div>
-                </div>
-              </div>
-
-              <div style={{
-                background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.15) 0%, rgba(99, 102, 241, 0.15) 100%)',
-                border: '1px solid rgba(16, 185, 129, 0.3)',
-                borderRadius: '8px',
-                padding: '1rem 1.25rem',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginBottom: '1rem',
-              }}>
-                <div>
-                  <div style={{ fontSize: '0.8rem', color: 'var(--text-dim)', textTransform: 'uppercase' }}>NET REMITTANCE AMOUNT</div>
-                  <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Bank Credit Transferred</div>
-                </div>
-                <div className="mono" style={{ fontSize: '1.6rem', fontWeight: 800, color: '#34d399' }}>
-                  {formatLKR(selectedPayslip.netPay)}
-                </div>
-              </div>
-
-              <div style={{ background: 'rgba(255,255,255,0.02)', padding: '0.85rem', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
-                <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-dim)', textTransform: 'uppercase', marginBottom: '0.4rem' }}>
-                  Employer Statutory Contributions (Not Deducted From Salary)
-                </div>
-                <div style={{ display: 'flex', gap: '2rem', fontSize: '0.825rem' }}>
-                  <div>
-                    <span style={{ color: 'var(--text-muted)' }}>EPF Employer (12%): </span>
-                    <strong className="mono" style={{ color: '#818cf8' }}>{formatLKR(selectedPayslip.employerEpf)}</strong>
-                  </div>
-                  <div>
-                    <span style={{ color: 'var(--text-muted)' }}>ETF Employer (3%): </span>
-                    <strong className="mono" style={{ color: '#34d399' }}>{formatLKR(selectedPayslip.employerEtf)}</strong>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="modal-footer no-print" style={{ margin: '1.25rem -1.5rem -1.5rem', padding: '1rem 1.5rem' }}>
-              <button onClick={() => window.print()} className="btn btn-primary">
-                <Printer size={16} />
-                <span>Print Official Payslip</span>
-              </button>
-              <button onClick={() => setIsPayslipOpen(false)} className="btn btn-secondary">
-                Close
-              </button>
-            </div>
-          </div>
+          <PayslipSheet payslip={selectedPayslip} onClose={() => setIsPayslipOpen(false)} />
         )}
       </Modal>
     </div>

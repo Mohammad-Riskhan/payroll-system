@@ -1,5 +1,6 @@
 package com.payroll.service;
 
+import com.payroll.dto.EmployeeLoginRequest;
 import com.payroll.dto.EmployeeRequest;
 import com.payroll.dto.EmployeeResponse;
 import com.payroll.dto.EmployeeSalaryComponentDto;
@@ -15,6 +16,7 @@ public interface EmployeeService {
     EmployeeResponse updateEmployee(Long id, EmployeeRequest request);
     EmployeeResponse deactivateEmployee(Long id, LocalDate leftDate);
     EmployeeResponse reactivateEmployee(Long id);
+    EmployeeResponse createLogin(Long id, EmployeeLoginRequest request);
 
     List<EmployeeSalaryComponentDto> getSalaryComponents(Long empId);
     EmployeeSalaryComponentDto addSalaryComponent(EmployeeSalaryComponentDto dto);

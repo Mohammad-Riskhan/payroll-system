@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useCompany } from '../utils/useCompany';
 import { DEMO_ACCOUNTS, DEMO_PASSWORD } from '../config/demoAccounts';
 import { Building2, Calendar, Shield, UserCircle, RefreshCw } from 'lucide-react';
 
 export const Navbar = ({ currentPeriod = '2026-10' }) => {
   const { user, login } = useAuth();
+  const company = useCompany();
   const [switching, setSwitching] = useState(false);
 
   const handleQuickSwitch = async (e) => {
@@ -24,9 +26,9 @@ export const Navbar = ({ currentPeriod = '2026-10' }) => {
     <header className="top-navbar no-print">
       <div className="nav-breadcrumbs">
         <Building2 size={18} className="text-muted" />
-        <span className="font-semibold text-main">Lanka Precision Technologies (Pvt) Ltd</span>
+        <span className="font-semibold text-main">{company.name}</span>
         <span className="text-dim">•</span>
-        <span className="text-dim text-xs">EPF Reg: EPF/COL/98765</span>
+        <span className="text-dim text-xs">EPF Reg: {company.epfRegistrationNo}</span>
       </div>
 
       <div className="nav-actions">

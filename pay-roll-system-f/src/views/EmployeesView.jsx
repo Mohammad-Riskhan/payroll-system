@@ -14,6 +14,7 @@ import {
   DollarSign,
   CreditCard,
   Edit2,
+  KeyRound,
   Trash2,
   Sliders,
   Plus,
@@ -58,6 +59,11 @@ export const EmployeesView = () => {
     effectiveFrom: new Date().toISOString().split('T')[0],
     effectiveTo: '',
   });
+
+  // Self-service Login Modal State
+  const [loginEmp, setLoginEmp] = useState(null);
+  const [loginForm, setLoginForm] = useState({ username: '', email: '', password: '' });
+  const [loginError, setLoginError] = useState('');
 
   const [feedback, setFeedback] = useState(null);
 
@@ -187,6 +193,25 @@ export const EmployeesView = () => {
       fetchInitialData();
     } catch (err) {
       setFeedback({ type: 'error', text: err.response?.data?.message || 'Failed to reactivate employee.' });
+    }
+  };
+
+  const handleOpenLoginModal = (emp) => {
+    setLoginEmp(emp);
+    setLoginError('');
+    setLoginForm({ username: emp.empNo.toLowerCase(), email: '', password: '' });
+  };
+
+  const handleCreateLogin = async (e) => {
+    e.preventDefault();
+    try {
+      await employeeApi.createLogin(loginEmp.id, loginForm);
+      setFeedback({ type: 'success', text: `Login '${loginForm.username}' created for ${loginEmp.empNo}.` });
+      setLoginEmp(null);
+      fetchInitialData();
+    } catch (err) {
+      const { message, data } = err.response?.data || {};
+      setLoginError(data ? Object.values(data).join('. ') : message || 'Failed to create the login.');
     }
   };
 
@@ -393,6 +418,17 @@ export const EmployeesView = () => {
                             <Edit2 size={15} />
                           </button>
                         )}
+                        {hasRole('HR_MANAGER') && (
+                          <button
+                            onClick={() => handleOpenLoginModal(emp)}
+                            className="btn-icon"
+                            title={emp.loginUsername ? `Self-service login: ${emp.loginUsername}` : 'Create Self-Service Login'}
+                            disabled={!!emp.loginUsername}
+                            style={emp.loginUsername ? { color: '#34d399' } : undefined}
+                          >
+                            <KeyRound size={15} />
+                          </button>
+                        )}
                         {hasRole('SUPER_ADMIN') && emp.leftDate && (
                           <button
                             onClick={() => handleReactivateEmployee(emp.id, emp.empNo)}
@@ -579,6 +615,58 @@ export const EmployeesView = () => {
             </button>
             <button type="submit" className="btn btn-primary">
               {editingEmp ? 'Save Changes' : 'Confirm Enrollment'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Create Self-Service Login Modal */}
+      <Modal
+        isOpen={!!loginEmp}
+        onClose={() => setLoginEmp(null)}
+        title={`Self-Service Login: ${loginEmp?.firstName} ${loginEmp?.lastName}`}
+        subtitle="Lets the employee see their own payslips, attendance, leave and loans"
+      >
+        <form onSubmit={handleCreateLogin}>
+          <div className="form-group">
+            <label className="form-label">Username</label>
+            <input
+              type="text"
+              className="form-control mono"
+              value={loginForm.username}
+              onChange={(e) => setLoginForm({ ...loginForm, username: e.target.value })}
+              required
+            />
+          </div>
+          <div className="form-group">
+            <label className="form-label">Email</label>
+            <input
+              type="email"
+              className="form-control"
+              value={loginForm.email}
+              onChange={(e) => setLoginForm({ ...loginForm, email: e.target.value })}
+              required
+            />
+          </div>
+          <div className="form-group">
+            <label className="form-label">Password (at least 8 characters)</label>
+            <input
+              type="password"
+              autoComplete="new-password"
+              className="form-control"
+              minLength={8}
+              value={loginForm.password}
+              onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })}
+              required
+            />
+          </div>
+          {loginError && <p style={{ color: '#f87171', fontSize: '0.85rem' }}>{loginError}</p>}
+          <div className="modal-footer" style={{ margin: '1.5rem -1.5rem -1.5rem', padding: '1rem 1.5rem' }}>
+            <button type="button" onClick={() => setLoginEmp(null)} className="btn btn-secondary">
+              Cancel
+            </button>
+            <button type="submit" className="btn btn-primary">
+              Create Login
             </button>
           </div>
         </form>

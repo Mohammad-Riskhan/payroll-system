@@ -27,4 +27,6 @@ public class EmployeeResponse {
     private String designationTitle;
     private BigDecimal basicSalary;
     private BankDetailDto bankDetail;
+    /** Self-service account of this employee, if one exists. */
+    private String loginUsername;
 }

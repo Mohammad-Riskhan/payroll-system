@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { payrollApi } from '../api/payrollApi';
 import { employeeApi } from '../api/employeeApi';
 import { reportApi } from '../api/reportApi';
+import { useCompany } from '../utils/useCompany';
 import { StatCard } from '../components/StatCard';
 import {
   Users,
@@ -23,6 +24,7 @@ import {
 export const DashboardView = () => {
   const { user, hasRole } = useAuth();
   const navigate = useNavigate();
+  const company = useCompany();
 
   const [employees, setEmployees] = useState([]);
   const [currentRun, setCurrentRun] = useState(null);
@@ -95,7 +97,7 @@ export const DashboardView = () => {
             Welcome back, {user?.username}
           </h1>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginTop: '0.25rem' }}>
-            Lanka Precision Technologies (Pvt) Ltd • Active Monthly Processing Period: <strong style={{ color: '#fff' }}>{activePeriod}</strong>
+            {company.name} • Active Monthly Processing Period: <strong style={{ color: '#fff' }}>{activePeriod}</strong>
           </p>
         </div>
 
