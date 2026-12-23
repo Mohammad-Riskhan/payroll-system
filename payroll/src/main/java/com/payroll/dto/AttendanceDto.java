@@ -1,5 +1,7 @@
 package com.payroll.dto;
 
+import jakarta.validation.constraints.AssertTrue;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -27,5 +29,14 @@ public class AttendanceDto {
     @NotNull(message = "Worked days is required")
     @DecimalMin(value = "0.00", message = "Worked days must be non-negative")
     private BigDecimal workedDays;
+    @DecimalMin(value = "0.00", message = "No-pay days must be non-negative")
     private BigDecimal noPayDays;
+
+    @JsonIgnore
+    @AssertTrue(message = "Worked and no-pay days together cannot exceed 31")
+    public boolean isWithinMonth() {
+        BigDecimal total = (workedDays == null ? BigDecimal.ZERO : workedDays)
+                .add(noPayDays == null ? BigDecimal.ZERO : noPayDays);
+        return total.compareTo(BigDecimal.valueOf(31)) <= 0;
+    }
 }
