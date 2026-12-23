@@ -39,7 +39,7 @@ export const Navbar = () => {
         </div>
 
         {/* Quick Demo Role Switcher (development only) */}
-        {DEMO_ACCOUNTS.length > 0 && <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', background: 'rgba(255,255,255,0.05)', padding: '0.3rem 0.6rem', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.1)' }}>
+        {DEMO_ACCOUNTS.length > 1 && <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', background: 'rgba(255,255,255,0.05)', padding: '0.3rem 0.6rem', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.1)' }}>
           <Shield size={14} color="#818cf8" />
           <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Role Switch:</span>
           <select
