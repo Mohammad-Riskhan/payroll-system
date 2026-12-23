@@ -7,6 +7,7 @@ import com.payroll.entity.Company;
 import com.payroll.entity.PayComponent;
 import com.payroll.entity.SalaryStructure;
 import com.payroll.repository.*;
+import com.payroll.service.AuditLogService;
 import com.payroll.service.OrganizationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -24,6 +25,7 @@ public class OrganizationServiceImpl implements OrganizationService {
     private final DepartmentRepository departmentRepository;
     private final DesignationRepository designationRepository;
     private final PayComponentRepository payComponentRepository;
+    private final AuditLogService auditLogService;
     private final SalaryStructureRepository salaryStructureRepository;
 
     @Override
@@ -109,6 +111,7 @@ public class OrganizationServiceImpl implements OrganizationService {
                 .build();
 
         PayComponent saved = payComponentRepository.save(component);
+        auditLogService.logAction("CREATE", "PayComponent", saved.getId());
         dto.setId(saved.getId());
         return dto;
     }
@@ -138,6 +141,7 @@ public class OrganizationServiceImpl implements OrganizationService {
                 .build();
 
         SalaryStructure saved = salaryStructureRepository.save(entity);
+        auditLogService.logAction("CREATE", "SalaryStructure", saved.getId());
         dto.setId(saved.getId());
         return dto;
     }

@@ -7,6 +7,7 @@ import com.payroll.entity.Employee;
 import com.payroll.entity.Loan;
 import com.payroll.repository.EmployeeRepository;
 import com.payroll.repository.LoanRepository;
+import com.payroll.service.AuditLogService;
 import com.payroll.service.LoanService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -22,6 +23,7 @@ public class LoanServiceImpl implements LoanService {
 
     private final LoanRepository loanRepository;
     private final EmployeeRepository employeeRepository;
+    private final AuditLogService auditLogService;
 
     @Override
     @Transactional
@@ -48,6 +50,7 @@ public class LoanServiceImpl implements LoanService {
                 .build();
 
         Loan saved = loanRepository.save(loan);
+        auditLogService.logAction("CREATE", "Loan", saved.getId());
         dto.setId(saved.getId());
         dto.setEmpNo(employee.getEmpNo());
         dto.setEmployeeName(employee.getFirstName() + " " + employee.getLastName());

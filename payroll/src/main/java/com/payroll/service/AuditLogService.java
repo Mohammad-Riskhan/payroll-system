@@ -7,5 +7,6 @@ import java.util.List;
 public interface AuditLogService {
     List<AuditLogDto> getRecentLogs();
     List<AuditLogDto> getLogsByEntity(String entityName);
-    void logAction(String username, String action, String entityName, Long entityId);
+    /** Records an action of the signed-in user, in the same transaction as the action itself. */
+    void logAction(String action, String entityName, Long entityId);
 }

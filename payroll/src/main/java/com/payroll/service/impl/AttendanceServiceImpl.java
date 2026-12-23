@@ -11,6 +11,7 @@ import com.payroll.repository.AttendanceRepository;
 import com.payroll.repository.EmployeeRepository;
 import com.payroll.repository.OvertimeRepository;
 import com.payroll.repository.PayrollPeriodRepository;
+import com.payroll.service.AuditLogService;
 import com.payroll.service.AttendanceService;
 import com.payroll.statutory.StatutoryStrategyFactory;
 import lombok.RequiredArgsConstructor;
@@ -32,6 +33,7 @@ public class AttendanceServiceImpl implements AttendanceService {
     private final EmployeeRepository employeeRepository;
     private final PayrollPeriodRepository periodRepository;
     private final StatutoryStrategyFactory statutoryStrategyFactory;
+    private final AuditLogService auditLogService;
 
     @Override
     @Transactional
@@ -50,6 +52,7 @@ public class AttendanceServiceImpl implements AttendanceService {
         attendance.setNoPayDays(dto.getNoPayDays() != null ? dto.getNoPayDays() : BigDecimal.ZERO);
 
         Attendance saved = attendanceRepository.save(attendance);
+        auditLogService.logAction("RECORD", "Attendance", saved.getId());
         dto.setId(saved.getId());
         dto.setEmpNo(employee.getEmpNo());
         dto.setEmployeeName(employee.getFirstName() + " " + employee.getLastName());
@@ -110,6 +113,7 @@ public class AttendanceServiceImpl implements AttendanceService {
         overtime.setOtAmount(otAmount);
 
         Overtime saved = overtimeRepository.save(overtime);
+        auditLogService.logAction("RECORD", "Overtime", saved.getId());
         dto.setId(saved.getId());
         dto.setEmpNo(employee.getEmpNo());
         dto.setEmployeeName(employee.getFirstName() + " " + employee.getLastName());

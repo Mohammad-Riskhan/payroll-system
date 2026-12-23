@@ -13,6 +13,7 @@ import com.payroll.repository.EmployeeRepository;
 import com.payroll.repository.LeaveBalanceRepository;
 import com.payroll.repository.LeaveRequestRepository;
 import com.payroll.repository.LeaveTypeRepository;
+import com.payroll.service.AuditLogService;
 import com.payroll.service.LeaveService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -31,6 +32,7 @@ public class LeaveServiceImpl implements LeaveService {
     private final LeaveBalanceRepository leaveBalanceRepository;
     private final LeaveRequestRepository leaveRequestRepository;
     private final EmployeeRepository employeeRepository;
+    private final AuditLogService auditLogService;
 
     @Override
     @Transactional(readOnly = true)
@@ -103,6 +105,7 @@ public class LeaveServiceImpl implements LeaveService {
         requireEnoughBalance(leaveRequest);
 
         LeaveRequest saved = leaveRequestRepository.save(leaveRequest);
+        auditLogService.logAction("CREATE", "LeaveRequest", saved.getId());
         return mapToDto(saved);
     }
 
@@ -150,6 +153,7 @@ public class LeaveServiceImpl implements LeaveService {
 
         request.setStatus(newStatus);
         LeaveRequest updated = leaveRequestRepository.save(request);
+        auditLogService.logAction(newStatus, "LeaveRequest", id);
         return mapToDto(updated);
     }
 
