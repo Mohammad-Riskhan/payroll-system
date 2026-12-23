@@ -55,6 +55,8 @@ Frontend, in `pay-roll-system-f/.env.local`:
 | --- | --- | --- |
 | `VITE_API_BASE_URL` | no | Backend address; default `http://localhost:8080/api/v1` |
 
+`npm run build` uses `https://payrollbk.riskhan.me/api/v1` from `.env.production` instead. To build for another backend, set `VITE_API_BASE_URL` in `.env.production.local`.
+
 The backend does not start while a required variable is missing, or while `JWT_SECRET` is too short, and says which one. To run it on a server, see [payroll/deploy](payroll/deploy/README.md).
 
 ## Features
