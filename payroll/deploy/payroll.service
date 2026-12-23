@@ -12,7 +12,10 @@ Group=payroll
 WorkingDirectory=/opt/payroll
 # Read by systemd as root, so the payroll user needs no access to the file
 EnvironmentFile=/etc/payroll.env
-ExecStart=/usr/bin/java -Xmx512m -jar /opt/payroll/payroll-0.0.1-SNAPSHOT.jar
+# The server is shared: payroll stays small and is the first to be stopped when memory runs out
+MemoryMax=750M
+OOMScoreAdjust=500
+ExecStart=/usr/bin/java -Xmx384m -XX:+UseSerialGC -jar /opt/payroll/payroll-0.0.1-SNAPSHOT.jar
 
 Restart=on-failure
 RestartSec=10
