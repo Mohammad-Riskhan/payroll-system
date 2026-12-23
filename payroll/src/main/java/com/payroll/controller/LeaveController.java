@@ -27,6 +27,7 @@ public class LeaveController {
     }
 
     @GetMapping("/balances/employee/{empId}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'HR_MANAGER', 'DEPARTMENT_MANAGER') or @employeeAccess.isSelf(#empId)")
     public ResponseEntity<ApiResponse<List<LeaveBalanceDto>>> getBalances(
             @PathVariable Long empId,
             @RequestParam(required = false, defaultValue = "2026") Integer year) {
@@ -34,6 +35,7 @@ public class LeaveController {
     }
 
     @PostMapping("/apply")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'HR_MANAGER', 'DEPARTMENT_MANAGER') or @employeeAccess.isSelf(#dto.empId)")
     public ResponseEntity<ApiResponse<LeaveRequestDto>> applyLeave(@Valid @RequestBody LeaveRequestDto dto) {
         LeaveRequestDto created = leaveService.applyLeave(dto);
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -47,6 +49,7 @@ public class LeaveController {
     }
 
     @GetMapping("/requests/employee/{empId}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'HR_MANAGER', 'DEPARTMENT_MANAGER') or @employeeAccess.isSelf(#empId)")
     public ResponseEntity<ApiResponse<List<LeaveRequestDto>>> getEmployeeRequests(@PathVariable Long empId) {
         return ResponseEntity.ok(ApiResponse.success(leaveService.getEmployeeLeaveRequests(empId)));
     }

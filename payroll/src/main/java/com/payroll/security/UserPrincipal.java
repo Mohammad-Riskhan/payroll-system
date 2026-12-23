@@ -21,6 +21,7 @@ public class UserPrincipal implements UserDetails {
     private Long id;
     private String username;
     private String email;
+    private Long employeeId;
 
     @JsonIgnore
     private String password;
@@ -37,12 +38,14 @@ public class UserPrincipal implements UserDetails {
                     }
                     return new SimpleGrantedAuthority(roleName);
                 })
+                .distinct()
                 .collect(Collectors.toList());
 
         return UserPrincipal.builder()
                 .id(user.getId())
                 .username(user.getUsername())
                 .email(user.getEmail())
+                .employeeId(user.getEmployee() != null ? user.getEmployee().getId() : null)
                 .password(user.getPasswordHash())
                 .authorities(authorities)
                 .active(Boolean.TRUE.equals(user.getIsActive()))
