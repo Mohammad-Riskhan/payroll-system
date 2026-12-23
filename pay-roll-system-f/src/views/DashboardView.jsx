@@ -44,7 +44,7 @@ export const DashboardView = () => {
         payrollApi.getAllRuns().catch(() => ({ data: [] })),
       ]);
 
-      setEmployees(empRes.data || []);
+      setEmployees((empRes.data || []).filter(e => e.active));
       const runs = runsRes.data || [];
       setAllRuns(runs);
 

@@ -123,6 +123,12 @@ export const StatutoryRulesView = () => {
     }
   };
 
+  const getRuleStatus = (rule) => {
+    const today = new Date().toLocaleDateString('en-CA');
+    if (rule.effectiveTo && rule.effectiveTo < today) return 'EXPIRED';
+    return rule.effectiveFrom > today ? 'UPCOMING' : 'ACTIVE';
+  };
+
   const getRuleDescription = (type) => {
     switch (type) {
       case 'EPF_EMPLOYEE_RATE':
@@ -134,19 +140,21 @@ export const StatutoryRulesView = () => {
       case 'APIT_MONTHLY_RELIEF':
         return 'Inland Revenue Department (IRD) personal statutory monthly income relief allowance';
       case 'APIT_SLAB_SIZE':
-        return 'Sri Lanka progressive APIT income tax slab bracket size (LKR 500,000 / 12)';
+        return 'Single APIT band size used for every band before April 2025 (LKR 500,000 / 12)';
+      case 'APIT_SLAB_SIZE_1':
+      case 'APIT_SLAB_SIZE_2':
+      case 'APIT_SLAB_SIZE_3':
+      case 'APIT_SLAB_SIZE_4':
+      case 'APIT_SLAB_SIZE_5':
+        return `Monthly income covered by APIT band ${type.slice(-1)}, counted above the relief (0 = band not in use)`;
       case 'APIT_RATE_SLAB_1':
-        return 'Tax rate for 1st taxable bracket (150,000 to 191,666.67)';
       case 'APIT_RATE_SLAB_2':
-        return 'Tax rate for 2nd taxable bracket (191,666.67 to 233,333.33)';
       case 'APIT_RATE_SLAB_3':
-        return 'Tax rate for 3rd taxable bracket (233,333.33 to 275,000.00)';
       case 'APIT_RATE_SLAB_4':
-        return 'Tax rate for 4th taxable bracket (275,000.00 to 316,666.67)';
       case 'APIT_RATE_SLAB_5':
-        return 'Tax rate for 5th taxable bracket (316,666.67 to 358,333.33)';
+        return `Tax rate for APIT band ${type.slice(-1)}`;
       case 'APIT_RATE_MAX':
-        return 'Maximum progressive tax bracket rate (above LKR 358,333.33 taxable per month)';
+        return 'Tax rate for income above the last APIT band';
       case 'OT_MONTHLY_STANDARD_HOURS':
         return 'Sri Lanka standard monthly divisor for calculating standard hourly wage';
       case 'OT_RATE_MULTIPLIER':
@@ -271,7 +279,7 @@ export const StatutoryRulesView = () => {
                           {getRuleDescription(rule.ruleType)}
                         </td>
                         <td className="mono font-semibold text-right" style={{ color: '#34d399', fontSize: '1rem' }}>
-                          {rule.ruleType.includes('RATE')
+                          {rule.ruleType.includes('RATE') && rule.ruleType !== 'OT_RATE_MULTIPLIER'
                             ? `${Number(rule.rateOrSlabValue).toFixed(2)} %`
                             : Number(rule.rateOrSlabValue).toLocaleString('en-US', { minimumFractionDigits: 2 })}
                         </td>
@@ -286,7 +294,7 @@ export const StatutoryRulesView = () => {
                           </div>
                         </td>
                         <td>
-                          <span className="badge badge-emerald">ACTIVE STRATEGY</span>
+                          <span className={`badge ${getRuleStatus(rule) === 'ACTIVE' ? 'badge-emerald' : 'badge-amber'}`}>{getRuleStatus(rule)}</span>
                         </td>
                         {(hasRole('SUPER_ADMIN') || hasRole('PAYROLL_OFFICER')) && (
                           <td style={{ textAlign: 'center' }}>

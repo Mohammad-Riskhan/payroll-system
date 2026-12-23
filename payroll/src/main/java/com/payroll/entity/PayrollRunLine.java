@@ -42,4 +42,9 @@ public class PayrollRunLine extends AuditableEntity {
 
     @Column(name = "net_pay", nullable = false, precision = 12, scale = 2)
     private BigDecimal netPay;
+
+    /** Deductions that exceeded the earnings and could not be taken; net pay is zero when set. */
+    @Column(nullable = false, precision = 12, scale = 2)
+    @Builder.Default
+    private BigDecimal shortfall = BigDecimal.ZERO;
 }

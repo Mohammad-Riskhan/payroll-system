@@ -6,6 +6,8 @@ import { Modal } from '../components/Modal';
 import {
   Users,
   UserPlus,
+  UserCheck,
+  UserX,
   Search,
   Building,
   Briefcase,
@@ -54,6 +56,7 @@ export const EmployeesView = () => {
     componentId: '',
     amount: '',
     effectiveFrom: new Date().toISOString().split('T')[0],
+    effectiveTo: '',
   });
 
   const [feedback, setFeedback] = useState(null);
@@ -161,14 +164,29 @@ export const EmployeesView = () => {
     }
   };
 
-  const handleDeleteEmployee = async (id, empNo) => {
-    if (!window.confirm(`Are you sure you want to delete employee ${empNo}? This action is audited.`)) return;
+  const handleDeactivateEmployee = async (id, empNo) => {
+    const leftDate = window.prompt(
+      `Deactivate employee ${empNo}?\nPayroll history is kept. Enter the last working day (YYYY-MM-DD):`,
+      new Date().toLocaleDateString('en-CA')
+    );
+    if (!leftDate) return;
     try {
-      await employeeApi.delete(id);
-      setFeedback({ type: 'success', text: `Employee ${empNo} removed from directory.` });
+      await employeeApi.deactivate(id, leftDate.trim());
+      setFeedback({ type: 'success', text: `Employee ${empNo} leaves on ${leftDate}.` });
       fetchInitialData();
     } catch (err) {
-      setFeedback({ type: 'error', text: err.response?.data?.message || 'Failed to delete employee.' });
+      setFeedback({ type: 'error', text: err.response?.data?.message || 'Failed to deactivate employee.' });
+    }
+  };
+
+  const handleReactivateEmployee = async (id, empNo) => {
+    if (!window.confirm(`Reactivate employee ${empNo}?`)) return;
+    try {
+      await employeeApi.reactivate(id);
+      setFeedback({ type: 'success', text: `Employee ${empNo} is active again.` });
+      fetchInitialData();
+    } catch (err) {
+      setFeedback({ type: 'error', text: err.response?.data?.message || 'Failed to reactivate employee.' });
     }
   };
 
@@ -179,9 +197,10 @@ export const EmployeesView = () => {
       const res = await employeeApi.getSalaryComponents(emp.id);
       setEmpComponents(res.data || []);
       setNewComponentData({
-        componentId: payComponents[0]?.id || '',
+        componentId: assignableComponents[0]?.id || '',
         amount: '10000.00',
         effectiveFrom: new Date().toISOString().split('T')[0],
+        effectiveTo: '',
       });
       setIsComponentModalOpen(true);
     } catch (err) {
@@ -196,12 +215,13 @@ export const EmployeesView = () => {
         componentId: Number(newComponentData.componentId),
         amount: Number(newComponentData.amount),
         effectiveFrom: newComponentData.effectiveFrom,
+        effectiveTo: newComponentData.effectiveTo || null,
       });
       const res = await employeeApi.getSalaryComponents(selectedEmpForComponents.id);
       setEmpComponents(res.data || []);
       setFeedback({ type: 'success', text: 'Salary component assigned successfully!' });
     } catch (err) {
-      setFeedback({ type: 'error', text: 'Failed to assign salary component.' });
+      setFeedback({ type: 'error', text: err.response?.data?.message || 'Failed to assign salary component.' });
     }
   };
 
@@ -215,6 +235,10 @@ export const EmployeesView = () => {
       setFeedback({ type: 'error', text: 'Failed to remove component.' });
     }
   };
+
+  // The engine calculates the others itself, so the API refuses to assign them
+  const assignableComponents = payComponents.filter(c =>
+    c.type !== 'STATUTORY_DEDUCTION' && !['BASIC', 'OVERTIME', 'NO_PAY', 'LOAN_INSTALLMENT'].includes(c.code));
 
   const formatLKR = (amount) => {
     if (!amount) return 'LKR 0.00';
@@ -327,6 +351,11 @@ export const EmployeesView = () => {
                     <td className="mono font-semibold" style={{ color: '#818cf8' }}>{emp.empNo}</td>
                     <td className="font-semibold text-main">
                       {emp.firstName} {emp.lastName}
+                      {emp.leftDate && (
+                        <span className="badge badge-amber" style={{ marginLeft: '0.5rem' }}>
+                          {emp.active ? 'Leaves' : 'Left'} {emp.leftDate}
+                        </span>
+                      )}
                     </td>
                     <td className="mono text-dim">{emp.nic}</td>
                     <td>
@@ -364,14 +393,24 @@ export const EmployeesView = () => {
                             <Edit2 size={15} />
                           </button>
                         )}
-                        {hasRole('SUPER_ADMIN') && (
+                        {hasRole('SUPER_ADMIN') && emp.leftDate && (
                           <button
-                            onClick={() => handleDeleteEmployee(emp.id, emp.empNo)}
+                            onClick={() => handleReactivateEmployee(emp.id, emp.empNo)}
                             className="btn-icon"
-                            title="Delete Employee"
+                            title="Reactivate Employee"
+                            style={{ color: '#34d399' }}
+                          >
+                            <UserCheck size={15} />
+                          </button>
+                        )}
+                        {hasRole('SUPER_ADMIN') && !emp.leftDate && (
+                          <button
+                            onClick={() => handleDeactivateEmployee(emp.id, emp.empNo)}
+                            className="btn-icon"
+                            title="Deactivate Employee"
                             style={{ color: '#f87171' }}
                           >
-                            <Trash2 size={15} />
+                            <UserX size={15} />
                           </button>
                         )}
                       </div>
@@ -631,7 +670,7 @@ export const EmployeesView = () => {
                   onChange={(e) => setNewComponentData({ ...newComponentData, componentId: e.target.value })}
                   required
                 >
-                  {payComponents.filter(c => c.code !== 'BASIC').map((c) => (
+                  {assignableComponents.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name} ({c.type} {c.isEpfLiable ? '• EPF' : ''})
                     </option>
@@ -658,6 +697,16 @@ export const EmployeesView = () => {
                   value={newComponentData.effectiveFrom}
                   onChange={(e) => setNewComponentData({ ...newComponentData, effectiveFrom: e.target.value })}
                   required
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Effective To (Optional)</label>
+                <input
+                  type="date"
+                  className="form-control"
+                  value={newComponentData.effectiveTo}
+                  min={newComponentData.effectiveFrom}
+                  onChange={(e) => setNewComponentData({ ...newComponentData, effectiveTo: e.target.value })}
                 />
               </div>
             </div>

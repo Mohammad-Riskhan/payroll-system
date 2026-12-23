@@ -42,7 +42,7 @@ export const LoansView = () => {
         employeeApi.getAll(),
       ]);
       setLoans(loanRes.data || []);
-      setEmployees(empRes.data || []);
+      setEmployees((empRes.data || []).filter(e => e.active));
       if (empRes.data?.length > 0) {
         setLoanForm(prev => ({ ...prev, empId: empRes.data[0].id }));
       }
@@ -67,7 +67,7 @@ export const LoansView = () => {
       setIsModalOpen(false);
       loadLoans();
     } catch (err) {
-      setFeedback({ type: 'error', text: 'Failed to create loan.' });
+      setFeedback({ type: 'error', text: err.response?.data?.message || 'Failed to create loan.' });
     }
   };
 

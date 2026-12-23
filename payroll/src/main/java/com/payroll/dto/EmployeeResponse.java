@@ -19,6 +19,8 @@ public class EmployeeResponse {
     private String lastName;
     private String nic;
     private LocalDate joinedDate;
+    private LocalDate leftDate;
+    private Boolean active;
     private Long departmentId;
     private String departmentName;
     private Long designationId;
