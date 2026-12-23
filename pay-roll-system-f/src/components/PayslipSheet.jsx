@@ -1,4 +1,3 @@
-import React from 'react';
 import { Printer } from 'lucide-react';
 import { formatLKR } from '../utils/formatLKR';
 import { useCompany } from '../utils/useCompany';

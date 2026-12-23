@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { reportApi } from '../api/reportApi';
 import { payrollApi } from '../api/payrollApi';
 import { downloadBankCsv } from '../utils/downloadBankCsv';
@@ -11,12 +11,7 @@ import {
   FileSpreadsheet,
   Printer,
   Download,
-  Building,
-  CheckCircle2,
-  Calendar,
   FileText,
-  CreditCard,
-  Building2,
   RefreshCw
 } from 'lucide-react';
 
@@ -29,14 +24,12 @@ export const ReportsPayslipsView = () => {
   const [payslips, setPayslips] = useState([]);
   const [payrollRun, setPayrollRun] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [downloadingCsv, setDownloadingCsv] = useState(false);
+  const [error, setError] = useState('');
 
   // Payslip detail modal
   const [selectedPayslip, setSelectedPayslip] = useState(null);
   const [isPayslipOpen, setIsPayslipOpen] = useState(false);
-
-  useEffect(() => {
-    loadReports(periodCode);
-  }, [periodCode]);
 
   const loadReports = async (period) => {
     setLoading(true);
@@ -58,13 +51,16 @@ export const ReportsPayslipsView = () => {
     }
   };
 
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- shows the loading state while fetching
+    loadReports(periodCode);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the loader is new on every render; only the period matters
+  }, [periodCode]);
+
   const formatLKR = (amount) => {
     if (amount === undefined || amount === null) return 'LKR 0.00';
     return `LKR ${Number(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   };
-
-  const [downloadingCsv, setDownloadingCsv] = useState(false);
-  const [error, setError] = useState('');
 
   const handleDownloadCsv = async () => {
     if (!payrollRun?.id) return;
@@ -95,6 +91,7 @@ export const ReportsPayslipsView = () => {
             <select
               value={periodCode}
               onChange={(e) => setPeriodCode(e.target.value)}
+              disabled={loading}
               className="mono font-semibold"
               style={{ background: 'transparent', border: 'none', color: '#fff', fontSize: '0.9rem', outline: 'none', cursor: 'pointer' }}
             >

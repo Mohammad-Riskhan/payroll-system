@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useCompany } from '../utils/useCompany';
 import { currentPeriod } from '../utils/periods';
 import { DEMO_ACCOUNTS, DEMO_PASSWORD } from '../config/demoAccounts';
-import { Building2, Calendar, Shield, UserCircle, RefreshCw } from 'lucide-react';
+import { Building2, Calendar, Shield, RefreshCw } from 'lucide-react';
 
 export const Navbar = () => {
   const { user, login } = useAuth();

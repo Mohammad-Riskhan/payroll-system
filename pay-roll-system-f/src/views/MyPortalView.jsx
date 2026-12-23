@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { reportApi } from '../api/reportApi';
 import { attendanceApi } from '../api/attendanceApi';
 import { leaveApi } from '../api/leaveApi';

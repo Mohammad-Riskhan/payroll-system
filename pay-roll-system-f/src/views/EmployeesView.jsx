@@ -1,18 +1,14 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { employeeApi } from '../api/employeeApi';
 import { organizationApi } from '../api/organizationApi';
 import { useAuth } from '../context/AuthContext';
 import { Modal } from '../components/Modal';
 import { errorMessage } from '../utils/apiError';
 import {
-  Users,
   UserPlus,
   UserCheck,
   UserX,
   Search,
-  Building,
-  Briefcase,
-  DollarSign,
   CreditCard,
   Edit2,
   KeyRound,
@@ -68,10 +64,6 @@ export const EmployeesView = () => {
 
   const [feedback, setFeedback] = useState(null);
 
-  useEffect(() => {
-    fetchInitialData();
-  }, []);
-
   const fetchInitialData = async () => {
     setLoading(true);
     try {
@@ -97,6 +89,11 @@ export const EmployeesView = () => {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- shows the loading state while fetching
+    fetchInitialData();
+  }, []);
 
   const nextEmpNo = () => {
     const numbers = employees.map((emp) => Number(/^EMP(\d+)$/.exec(emp.empNo)?.[1] || 0));
@@ -373,7 +370,7 @@ export const EmployeesView = () => {
               {filteredEmployees.length === 0 ? (
                 <tr>
                   <td colSpan="9" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>
-                    No matching employees found in registry.
+                    {loading ? 'Loading employees...' : 'No matching employees found in registry.'}
                   </td>
                 </tr>
               ) : (

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { attendanceApi } from '../api/attendanceApi';
 import { leaveApi } from '../api/leaveApi';
 import { employeeApi } from '../api/employeeApi';
@@ -13,8 +13,6 @@ import {
   CheckCircle2,
   XCircle,
   AlertCircle,
-  FileText,
-  User,
   Calendar
 } from 'lucide-react';
 
@@ -55,10 +53,6 @@ export const AttendanceLeaveView = () => {
     endDate: new Date().toISOString().split('T')[0],
   });
 
-  useEffect(() => {
-    loadAllData();
-  }, [payPeriod]);
-
   const loadAllData = async () => {
     try {
       const [empRes, attRes, otRes, lReqRes, lTypeRes] = await Promise.all([
@@ -86,6 +80,12 @@ export const AttendanceLeaveView = () => {
       setFeedback({ type: 'error', text: errorMessage(err, 'Failed to load attendance and leave.') });
     }
   };
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- shows the loading state while fetching
+    loadAllData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the loader is new on every render; only the period matters
+  }, [payPeriod]);
 
   const handleRecordAttendance = async (e) => {
     e.preventDefault();
