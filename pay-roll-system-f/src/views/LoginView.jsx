@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { DEMO_ACCOUNTS, DEMO_PASSWORD } from '../config/demoAccounts';
 import { Building2, Shield, Lock, User, ArrowRight, CheckCircle2 } from 'lucide-react';
 
 export const LoginView = () => {
-  const [username, setUsername] = useState('admin');
-  const [password, setPassword] = useState('Admin@123');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
@@ -27,17 +28,8 @@ export const LoginView = () => {
 
   const handleQuickFill = (userVal) => {
     setUsername(userVal);
-    setPassword('Admin@123');
+    setPassword(DEMO_PASSWORD);
   };
-
-  const rolePresets = [
-    { label: 'Super Admin', user: 'admin', desc: 'Full Engine, System & Auditing Control' },
-    { label: 'HR Manager', user: 'hrmanager', desc: 'Employees, Allowances & Leave Approvals' },
-    { label: 'Payroll Officer', user: 'payrollofficer', desc: 'Calculation Engine & C-Form Generation' },
-    { label: 'Accountant', user: 'accountant', desc: 'Bank Transfer Batches & Financial Audits' },
-    { label: 'Dept Manager', user: 'deptmanager', desc: 'Attendance & Department Approvals' },
-    { label: 'Employee', user: 'employee', desc: 'Self-Service Payslips & Leave Requests' },
-  ];
 
   return (
     <div style={{
@@ -147,7 +139,7 @@ export const LoginView = () => {
           </button>
         </form>
 
-        <div style={{ marginTop: '2rem', paddingTop: '1.5rem', borderTop: '1px solid var(--border-color)' }}>
+        {DEMO_ACCOUNTS.length > 0 && <div style={{ marginTop: '2rem', paddingTop: '1.5rem', borderTop: '1px solid var(--border-color)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.75rem' }}>
             <Shield size={14} color="#818cf8" />
             <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
@@ -156,14 +148,14 @@ export const LoginView = () => {
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.5rem' }}>
-            {rolePresets.map((r) => (
+            {DEMO_ACCOUNTS.map((r) => (
               <button
-                key={r.user}
+                key={r.username}
                 type="button"
-                onClick={() => handleQuickFill(r.user)}
+                onClick={() => handleQuickFill(r.username)}
                 style={{
-                  background: username === r.user ? 'rgba(99, 102, 241, 0.2)' : 'rgba(255, 255, 255, 0.03)',
-                  border: username === r.user ? '1px solid var(--primary)' : '1px solid var(--border-color)',
+                  background: username === r.username ? 'rgba(99, 102, 241, 0.2)' : 'rgba(255, 255, 255, 0.03)',
+                  border: username === r.username ? '1px solid var(--primary)' : '1px solid var(--border-color)',
                   borderRadius: '8px',
                   padding: '0.5rem 0.75rem',
                   textAlign: 'left',
@@ -172,7 +164,7 @@ export const LoginView = () => {
                   transition: 'all 0.15s ease',
                 }}
               >
-                <div style={{ fontSize: '0.8rem', fontWeight: 600, color: username === r.user ? '#818cf8' : '#e2e8f0' }}>
+                <div style={{ fontSize: '0.8rem', fontWeight: 600, color: username === r.username ? '#818cf8' : '#e2e8f0' }}>
                   {r.label}
                 </div>
                 <div style={{ fontSize: '0.7rem', color: 'var(--text-dim)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -181,7 +173,7 @@ export const LoginView = () => {
               </button>
             ))}
           </div>
-        </div>
+        </div>}
       </div>
     </div>
   );
