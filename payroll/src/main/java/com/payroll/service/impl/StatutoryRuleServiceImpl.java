@@ -4,6 +4,7 @@ import com.payroll.common.ResourceNotFoundException;
 import com.payroll.dto.StatutoryRuleDto;
 import com.payroll.entity.StatutoryRule;
 import com.payroll.repository.StatutoryRuleRepository;
+import com.payroll.service.AuditLogService;
 import com.payroll.service.StatutoryRuleService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -17,6 +18,7 @@ import java.util.stream.Collectors;
 public class StatutoryRuleServiceImpl implements StatutoryRuleService {
 
     private final StatutoryRuleRepository statutoryRuleRepository;
+    private final AuditLogService auditLogService;
 
     @Override
     @Transactional(readOnly = true)
@@ -43,7 +45,9 @@ public class StatutoryRuleServiceImpl implements StatutoryRuleService {
                 .effectiveFrom(dto.getEffectiveFrom())
                 .effectiveTo(dto.getEffectiveTo())
                 .build();
-        return mapToDto(statutoryRuleRepository.save(rule));
+        StatutoryRule saved = statutoryRuleRepository.save(rule);
+        auditLogService.logAction("CREATE", "StatutoryRule", saved.getId());
+        return mapToDto(saved);
     }
 
     @Override
@@ -56,6 +60,7 @@ public class StatutoryRuleServiceImpl implements StatutoryRuleService {
         rule.setRateOrSlabValue(dto.getRateOrSlabValue());
         rule.setEffectiveFrom(dto.getEffectiveFrom());
         rule.setEffectiveTo(dto.getEffectiveTo());
+        auditLogService.logAction("UPDATE", "StatutoryRule", id);
 
         return mapToDto(statutoryRuleRepository.save(rule));
     }
@@ -67,6 +72,7 @@ public class StatutoryRuleServiceImpl implements StatutoryRuleService {
             throw new ResourceNotFoundException("Statutory rule not found with id: " + id);
         }
         statutoryRuleRepository.deleteById(id);
+        auditLogService.logAction("DELETE", "StatutoryRule", id);
     }
 
     private StatutoryRuleDto mapToDto(StatutoryRule rule) {

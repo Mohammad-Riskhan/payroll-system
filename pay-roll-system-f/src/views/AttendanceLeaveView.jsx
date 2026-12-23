@@ -139,7 +139,7 @@ export const AttendanceLeaveView = () => {
       setFeedback({ type: 'success', text: `Leave request marked as ${status}.` });
       loadAllData();
     } catch (err) {
-      setFeedback({ type: 'error', text: 'Failed to update leave status.' });
+      setFeedback({ type: 'error', text: err.response?.data?.message || 'Failed to update leave status.' });
     }
   };
 
@@ -383,6 +383,14 @@ export const AttendanceLeaveView = () => {
                               <span>Reject</span>
                             </button>
                           </div>
+                        ) : (hasRole('HR_MANAGER') || hasRole('DEPARTMENT_MANAGER')) && req.status === 'APPROVED' ? (
+                          <button
+                            onClick={() => window.confirm('Cancel this approved leave and give the days back?') && handleUpdateLeaveStatus(req.id, 'REJECTED')}
+                            className="btn btn-secondary btn-sm"
+                          >
+                            <XCircle size={14} />
+                            <span>Cancel Leave</span>
+                          </button>
                         ) : (
                           <span style={{ fontSize: '0.8rem', color: 'var(--text-dim)' }}>Processed</span>
                         )}

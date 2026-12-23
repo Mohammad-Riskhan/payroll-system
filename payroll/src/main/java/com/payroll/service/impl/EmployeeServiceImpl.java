@@ -8,6 +8,7 @@ import com.payroll.dto.EmployeeResponse;
 import com.payroll.dto.EmployeeSalaryComponentDto;
 import com.payroll.entity.*;
 import com.payroll.repository.*;
+import com.payroll.service.AuditLogService;
 import com.payroll.service.EmployeeService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -31,6 +32,7 @@ public class EmployeeServiceImpl implements EmployeeService {
     private final EmployeeBankDetailRepository bankDetailRepository;
     private final PayComponentRepository payComponentRepository;
     private final EmployeeSalaryComponentRepository salaryComponentRepository;
+    private final AuditLogService auditLogService;
 
     @Override
     @Transactional(readOnly = true)
@@ -84,6 +86,7 @@ public class EmployeeServiceImpl implements EmployeeService {
                 .build();
 
         Employee saved = employeeRepository.save(employee);
+        auditLogService.logAction("CREATE", "Employee", saved.getId());
 
         if (request.getBankName() != null && !request.getBankName().isBlank()) {
             EmployeeBankDetail bankDetail = EmployeeBankDetail.builder()
@@ -118,6 +121,7 @@ public class EmployeeServiceImpl implements EmployeeService {
         employee.setBasicSalary(request.getBasicSalary());
 
         Employee updated = employeeRepository.save(employee);
+        auditLogService.logAction("UPDATE", "Employee", id);
 
         if (request.getBankName() != null && !request.getBankName().isBlank()) {
             EmployeeBankDetail bankDetail = bankDetailRepository.findByEmployeeId(id)
@@ -141,6 +145,7 @@ public class EmployeeServiceImpl implements EmployeeService {
             throw new BadRequestException("Last working day cannot be before the joined date");
         }
         employee.setLeftDate(lastDay);
+        auditLogService.logAction("DEACTIVATE", "Employee", id);
         return mapToResponse(employeeRepository.save(employee));
     }
 
@@ -150,6 +155,7 @@ public class EmployeeServiceImpl implements EmployeeService {
         Employee employee = employeeRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Employee not found with id: " + id));
         employee.setLeftDate(null);
+        auditLogService.logAction("REACTIVATE", "Employee", id);
         return mapToResponse(employeeRepository.save(employee));
     }
 
@@ -193,6 +199,7 @@ public class EmployeeServiceImpl implements EmployeeService {
                 .build();
 
         EmployeeSalaryComponent saved = salaryComponentRepository.save(component);
+        auditLogService.logAction("CREATE", "SalaryComponent", saved.getId());
         dto.setId(saved.getId());
         dto.setComponentCode(payComponent.getCode());
         dto.setComponentName(payComponent.getName());
@@ -206,6 +213,7 @@ public class EmployeeServiceImpl implements EmployeeService {
     @Transactional
     public void removeSalaryComponent(Long id) {
         salaryComponentRepository.deleteById(id);
+        auditLogService.logAction("DELETE", "SalaryComponent", id);
     }
 
     private EmployeeResponse mapToResponse(Employee emp) {

@@ -7,6 +7,7 @@ import com.payroll.dto.PayrollRunLineResponse;
 import com.payroll.dto.PayrollRunResponse;
 import com.payroll.entity.*;
 import com.payroll.repository.*;
+import com.payroll.service.AuditLogService;
 import com.payroll.service.PayrollEngineService;
 import com.payroll.statutory.StatutoryCalculationStrategy;
 import com.payroll.statutory.StatutoryStrategyFactory;
@@ -47,6 +48,7 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
     private final LoanInstallmentRepository loanInstallmentRepository;
     private final BankTransferBatchRepository bankTransferBatchRepository;
     private final StatutoryStrategyFactory statutoryStrategyFactory;
+    private final AuditLogService auditLogService;
 
     @Override
     @Transactional
@@ -335,6 +337,7 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
         payrollRun.setTotalGross(runTotalGross.setScale(2, RoundingMode.HALF_UP));
         payrollRun.setTotalNet(runTotalNet.setScale(2, RoundingMode.HALF_UP));
         PayrollRun finalRun = payrollRunRepository.save(payrollRun);
+        auditLogService.logAction("CALCULATE", "PayrollRun", finalRun.getId());
 
         return mapToRunResponse(finalRun, employees.size());
     }
@@ -351,6 +354,7 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
 
         payrollRun.setStatus("LOCKED");
         PayrollRun updated = payrollRunRepository.save(payrollRun);
+        auditLogService.logAction("LOCK", "PayrollRun", payrollRunId);
 
         // Loan recoveries of this period are now final
         String periodCode = updated.getPayrollPeriod().getPeriodCode();
@@ -491,6 +495,7 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
                 .build();
 
         BankTransferBatch saved = bankTransferBatchRepository.save(batch);
+        auditLogService.logAction("CREATE", "BankTransferBatch", saved.getId());
 
         return BankTransferBatchResponse.builder()
                 .id(saved.getId())

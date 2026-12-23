@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { auditLogApi } from '../api/auditLogApi';
 import {
-  ShieldCheck,
   Search,
   History,
   Database,
@@ -86,8 +85,14 @@ export const AuditLogsView = () => {
             <option value="Employee">Employee (employees_aud)</option>
             <option value="PayrollRun">PayrollRun (payroll_runs_aud)</option>
             <option value="StatutoryRule">StatutoryRule (statutory_rules_aud)</option>
+            <option value="SalaryComponent">SalaryComponent</option>
+            <option value="Attendance">Attendance</option>
+            <option value="Overtime">Overtime</option>
             <option value="LeaveRequest">LeaveRequest</option>
             <option value="Loan">Loan</option>
+            <option value="BankTransferBatch">BankTransferBatch</option>
+            <option value="PayComponent">PayComponent</option>
+            <option value="SalaryStructure">SalaryStructure</option>
           </select>
         </div>
       </div>
@@ -104,19 +109,18 @@ export const AuditLogsView = () => {
                 <th>Target Entity</th>
                 <th>Entity Record ID</th>
                 <th>Timestamp</th>
-                <th>Compliance Status</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan="7" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>
+                  <td colSpan="6" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>
                     Loading audit stream...
                   </td>
                 </tr>
               ) : logs.length === 0 ? (
                 <tr>
-                  <td colSpan="7" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>
+                  <td colSpan="6" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>
                     No audit records logged yet for this filter.
                   </td>
                 </tr>
@@ -141,12 +145,6 @@ export const AuditLogsView = () => {
                     </td>
                     <td className="mono text-dim" style={{ fontSize: '0.8rem' }}>
                       {log.timestamp ? new Date(log.timestamp).toLocaleString() : 'Recent'}
-                    </td>
-                    <td>
-                      <span className="badge badge-emerald">
-                        <ShieldCheck size={12} />
-                        <span>VERIFIED</span>
-                      </span>
                     </td>
                   </tr>
                 ))
