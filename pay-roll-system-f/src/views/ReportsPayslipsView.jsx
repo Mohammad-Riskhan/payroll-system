@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { reportApi } from '../api/reportApi';
 import { payrollApi } from '../api/payrollApi';
+import { downloadBankCsv } from '../utils/downloadBankCsv';
 import { useAuth } from '../context/AuthContext';
 import { Modal } from '../components/Modal';
 import {
@@ -58,23 +59,16 @@ export const ReportsPayslipsView = () => {
   };
 
   const [downloadingCsv, setDownloadingCsv] = useState(false);
+  const [error, setError] = useState('');
 
   const handleDownloadCsv = async () => {
     if (!payrollRun?.id) return;
     setDownloadingCsv(true);
+    setError('');
     try {
-      const response = await reportApi.downloadBankTransferCsv(payrollRun.id);
-      const blob = new Blob([response.data], { type: 'text/csv;charset=utf-8;' });
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', `bank-transfer-run-${payrollRun.id}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      link.parentNode.removeChild(link);
-      window.URL.revokeObjectURL(url);
+      await downloadBankCsv(payrollRun.id);
     } catch (err) {
-      console.error('Failed to download CSV', err);
+      setError(err.message);
     } finally {
       setDownloadingCsv(false);
     }
@@ -121,6 +115,12 @@ export const ReportsPayslipsView = () => {
           )}
         </div>
       </div>
+
+      {error && (
+        <div className="no-print" style={{ padding: '0.85rem 1.25rem', borderRadius: 'var(--radius-md)', marginBottom: '1.5rem', background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.3)', color: '#f87171' }}>
+          {error}
+        </div>
+      )}
 
       {/* Tabs */}
       <div className="tabs-nav no-print">
