@@ -30,6 +30,9 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class PayrollEngineServiceImpl implements PayrollEngineService {
 
+    /** Splitting a loan into equal installments can leave a few cents over. */
+    private static final BigDecimal ROUNDING_TOLERANCE = BigDecimal.ONE;
+
     private final PayrollPeriodRepository periodRepository;
     private final PayrollRunRepository payrollRunRepository;
     private final PayrollRunLineRepository payrollRunLineRepository;
@@ -91,6 +94,8 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
             }
         }
         payrollRun = payrollRunRepository.save(payrollRun);
+        loanInstallmentRepository.deleteAll(loanInstallmentRepository.findByPayPeriodAndStatus(periodCode, "PENDING"));
+        loanInstallmentRepository.flush();
 
         // Only people employed for at least one day of the period
         List<Employee> employees = employeeRepository.findAll().stream()
@@ -247,20 +252,32 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
                     .build());
 
             // Active Loans Installments
+            BigDecimal payBeforeLoans = grossEarnings
+                    .subtract(noPayDeduction)
+                    .subtract(employeeEpf)
+                    .subtract(apitTax)
+                    .subtract(otherFixedDeductions);
             BigDecimal loanDeductions = BigDecimal.ZERO;
             List<Loan> activeLoans = loanRepository.findByEmployeeIdAndStatus(emp.getId(), "ACTIVE");
             for (Loan loan : activeLoans) {
-                BigDecimal installment = loan.getInstallmentAmount();
+                if (loan.getCreatedAt().toLocalDate().isAfter(period.getEndDate())) {
+                    continue; // issued after this period
+                }
+                // Never take more than is left of the pay; the rest stays on the loan
+                BigDecimal installment = nextInstallment(loan)
+                        .min(payBeforeLoans.subtract(loanDeductions).max(BigDecimal.ZERO));
+                if (installment.signum() == 0) {
+                    continue;
+                }
                 loanDeductions = loanDeductions.add(installment);
 
-                // Record installment
-                loanInstallmentRepository.findByLoanIdAndPayPeriod(loan.getId(), periodCode)
-                        .orElseGet(() -> loanInstallmentRepository.save(LoanInstallment.builder()
-                                .loan(loan)
-                                .payPeriod(periodCode)
-                                .amount(installment)
-                                .status("DEDUCTED")
-                                .build()));
+                // Pending until the run is locked, so a recalculation can start over
+                loanInstallmentRepository.save(LoanInstallment.builder()
+                        .loan(loan)
+                        .payPeriod(periodCode)
+                        .amount(installment)
+                        .status("PENDING")
+                        .build());
 
                 payslipItems.add(PayslipItem.builder()
                         .componentName("Loan Deduction")
@@ -269,17 +286,10 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
                         .build());
             }
 
-            // Total Deductions = No Pay + EPF Employee + APIT Tax + Fixed Deductions + Loans
-            BigDecimal totalDeductions = noPayDeduction
-                    .add(employeeEpf)
-                    .add(apitTax)
-                    .add(otherFixedDeductions)
-                    .add(loanDeductions);
-
-            BigDecimal netPay = grossEarnings.subtract(totalDeductions).setScale(2, RoundingMode.HALF_UP);
-            if (netPay.compareTo(BigDecimal.ZERO) < 0) {
-                netPay = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-            }
+            // Net Pay = Gross - (No Pay + EPF Employee + APIT Tax + Fixed Deductions + Loans)
+            BigDecimal payAfterDeductions = payBeforeLoans.subtract(loanDeductions).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal netPay = payAfterDeductions.max(BigDecimal.ZERO);
+            BigDecimal shortfall = netPay.subtract(payAfterDeductions);
 
             // Save Payroll Run Line
             PayrollRunLine line = PayrollRunLine.builder()
@@ -289,6 +299,7 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
                     .employeeEpf(employeeEpf.setScale(2, RoundingMode.HALF_UP))
                     .apitTax(apitTax.setScale(2, RoundingMode.HALF_UP))
                     .netPay(netPay)
+                    .shortfall(shortfall)
                     .build();
             PayrollRunLine savedLine = payrollRunLineRepository.save(line);
 
@@ -330,6 +341,23 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
 
         payrollRun.setStatus("LOCKED");
         PayrollRun updated = payrollRunRepository.save(payrollRun);
+
+        // Loan recoveries of this period are now final
+        String periodCode = updated.getPayrollPeriod().getPeriodCode();
+        List<LoanInstallment> recovered = loanInstallmentRepository.findByPayPeriodAndStatus(periodCode, "PENDING");
+        recovered.forEach(i -> i.setStatus("DEDUCTED"));
+        loanInstallmentRepository.saveAllAndFlush(recovered);
+        for (LoanInstallment installment : recovered) {
+            Loan loan = installment.getLoan();
+            BigDecimal outstanding = outstanding(loan, "DEDUCTED");
+            loan.setRemainingInstallments(outstanding.signum() == 0 ? 0 : Math.max(1,
+                    outstanding.subtract(ROUNDING_TOLERANCE)
+                            .divide(loan.getInstallmentAmount(), 0, RoundingMode.CEILING).intValue()));
+            if (outstanding.signum() == 0) {
+                loan.setStatus("COMPLETED");
+            }
+            loanRepository.save(loan);
+        }
 
         // Also lock period
         PayrollPeriod period = updated.getPayrollPeriod();
@@ -390,6 +418,7 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
                             .employeeEpf(l.getEmployeeEpf())
                             .apitTax(l.getApitTax())
                             .netPay(l.getNetPay())
+                            .shortfall(l.getShortfall())
                             .build();
                 })
                 .collect(Collectors.toList());
@@ -444,6 +473,22 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
                         .createdAt(b.getCreatedAt())
                         .build())
                 .collect(Collectors.toList());
+    }
+
+    /** The regular installment, or everything that is left when only rounding cents would remain after it. */
+    private BigDecimal nextInstallment(Loan loan) {
+        BigDecimal outstanding = outstanding(loan, null);
+        BigDecimal afterThis = outstanding.subtract(loan.getInstallmentAmount());
+        return afterThis.compareTo(ROUNDING_TOLERANCE) < 0 ? outstanding : loan.getInstallmentAmount();
+    }
+
+    /** Loan amount less recorded installments; pending ones of other open periods count unless a status is given. */
+    private BigDecimal outstanding(Loan loan, String status) {
+        return loanInstallmentRepository.findByLoanId(loan.getId()).stream()
+                .filter(i -> status == null || status.equals(i.getStatus()))
+                .map(LoanInstallment::getAmount)
+                .reduce(loan.getLoanAmount(), BigDecimal::subtract)
+                .max(BigDecimal.ZERO);
     }
 
     private int employedDays(Employee emp, PayrollPeriod period) {

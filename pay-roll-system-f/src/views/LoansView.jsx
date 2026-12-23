@@ -67,7 +67,7 @@ export const LoansView = () => {
       setIsModalOpen(false);
       loadLoans();
     } catch (err) {
-      setFeedback({ type: 'error', text: 'Failed to create loan.' });
+      setFeedback({ type: 'error', text: err.response?.data?.message || 'Failed to create loan.' });
     }
   };
 

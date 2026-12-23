@@ -298,6 +298,9 @@ export const PayrollRunView = () => {
                     </td>
                     <td className="mono text-right font-semibold" style={{ color: '#34d399', fontSize: '0.95rem' }}>
                       {formatLKR(line.netPay)}
+                      {line.shortfall > 0 && (
+                        <div style={{ fontSize: '0.7rem', color: '#f87171' }}>Deductions exceed pay by {formatLKR(line.shortfall)}</div>
+                      )}
                     </td>
                     <td style={{ textAlign: 'center' }}>
                       <button

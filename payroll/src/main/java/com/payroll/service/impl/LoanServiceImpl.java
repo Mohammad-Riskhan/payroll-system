@@ -1,5 +1,6 @@
 package com.payroll.service.impl;
 
+import com.payroll.common.BadRequestException;
 import com.payroll.common.ResourceNotFoundException;
 import com.payroll.dto.LoanDto;
 import com.payroll.entity.Employee;
@@ -11,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -26,6 +28,15 @@ public class LoanServiceImpl implements LoanService {
     public LoanDto createLoan(LoanDto dto) {
         Employee employee = employeeRepository.findById(dto.getEmpId())
                 .orElseThrow(() -> new ResourceNotFoundException("Employee not found with id: " + dto.getEmpId()));
+
+        // Installments must repay the loan: not less than the amount, and none left over
+        BigDecimal installment = dto.getInstallmentAmount();
+        BigDecimal repaid = installment.multiply(BigDecimal.valueOf(dto.getTotalInstallments()));
+        if (repaid.compareTo(dto.getLoanAmount().subtract(BigDecimal.ONE)) <= 0
+                || repaid.subtract(installment).compareTo(dto.getLoanAmount()) >= 0) {
+            throw new BadRequestException(dto.getTotalInstallments() + " installments of " + installment
+                    + " do not repay a loan of " + dto.getLoanAmount());
+        }
 
         Loan loan = Loan.builder()
                 .employee(employee)

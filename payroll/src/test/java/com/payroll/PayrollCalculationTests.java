@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 
 import java.math.BigDecimal;
+import java.time.YearMonth;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -84,6 +85,75 @@ class PayrollCalculationTests extends IntegrationTestBase {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.active").value(false));
         post("admin", path + "/reactivate", null)
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.active").value(true));
+    }
+
+    private JsonNode loan(String empNo) throws Exception {
+        return data(get("hrmanager", "/loans/employee/" + employeeId(empNo))).get(0);
+    }
+
+    private void lock(long runId) throws Exception {
+        post("payrollofficer", "/payroll/" + runId + "/lock", null).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("A loan is recovered exactly once, however often payroll is recalculated")
+    void loanIsRecoveredOnce() throws Exception {
+        YearMonth first = YearMonth.now();
+        String net = line(calculate(first.toString()), "EMP001").path("netPay").asText();
+        post("hrmanager", "/loans", "{'empId':" + employeeId("EMP001")
+                + ",'loanAmount':20000,'installmentAmount':6666.67,'totalInstallments':3}").andExpect(status().isCreated());
+
+        BigDecimal recovered = BigDecimal.ZERO;
+        for (int month = 0; month < 5; month++) {
+            String period = first.plusMonths(month).toString();
+            calculate(period);
+            long run = calculate(period);
+            recovered = recovered.add(new BigDecimal(net).subtract(line(run, "EMP001").path("netPay").decimalValue()));
+            assertEquals(Math.max(0, 3 - month), loan("EMP001").path("remainingInstallments").asInt(), "before lock");
+            lock(run);
+            assertEquals(Math.max(0, 2 - month), loan("EMP001").path("remainingInstallments").asInt(), "after lock");
+        }
+        assertEquals(0, new BigDecimal("20000").compareTo(recovered), "recovered " + recovered);
+        assertEquals("COMPLETED", loan("EMP001").path("status").asText());
+    }
+
+    @Test
+    @DisplayName("Loan recovery never pushes net pay below zero")
+    void loanRecoveryIsCapped() throws Exception {
+        post("hrmanager", "/loans", "{'empId':" + employeeId("EMP004")
+                + ",'loanAmount':500000,'installmentAmount':250000,'totalInstallments':2}").andExpect(status().isCreated());
+        JsonNode line = line(calculate(YearMonth.now().toString()), "EMP004");
+        assertAmount("0", line, "netPay");
+        assertAmount("0", line, "shortfall");
+    }
+
+    @Test
+    @DisplayName("Fixed deductions above earnings are reported as a shortfall")
+    void shortfallIsReported() throws Exception {
+        String before = line(calculate("2026-11"), "EMP004").path("netPay").asText();
+        addComponent("EMP004", "SALARY_ADVANCE", "200000", "2026-11-01", null);
+        JsonNode line = line(calculate("2026-11"), "EMP004");
+        assertAmount("0", line, "netPay");
+        assertAmount(new BigDecimal("200000").subtract(new BigDecimal(before)).toPlainString(), line, "shortfall");
+    }
+
+    @Test
+    @DisplayName("A loan is not deducted in periods before it was issued")
+    void loanStartsWhenIssued() throws Exception {
+        String before = line(calculate("2026-10"), "EMP001").path("netPay").asText();
+        post("hrmanager", "/loans", "{'empId':" + employeeId("EMP001")
+                + ",'loanAmount':1000,'installmentAmount':1000,'totalInstallments':1}").andExpect(status().isCreated());
+        assertAmount(before, line(calculate("2026-10"), "EMP001"), "netPay");
+    }
+
+    @Test
+    @DisplayName("Installments must add up to the loan")
+    void loanTermsAreValidated() throws Exception {
+        String body = "{'empId':" + employeeId("EMP001") + ",'loanAmount':%s,'installmentAmount':%s,'totalInstallments':%s}";
+        post("hrmanager", "/loans", body.formatted(100, 99999, -5)).andExpect(status().isBadRequest());
+        post("hrmanager", "/loans", body.formatted(12000, 500, 12)).andExpect(status().isBadRequest());
+        post("hrmanager", "/loans", body.formatted(12000, 6000, 12)).andExpect(status().isBadRequest());
+        post("hrmanager", "/loans", body.formatted(100000, 33333.33, 3)).andExpect(status().isCreated());
     }
 
     @Test

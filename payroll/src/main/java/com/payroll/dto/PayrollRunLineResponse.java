@@ -27,4 +27,5 @@ public class PayrollRunLineResponse {
     private BigDecimal apitTax;
     private BigDecimal otherDeductions;
     private BigDecimal netPay;
+    private BigDecimal shortfall;
 }
