@@ -4,6 +4,8 @@ import { leaveApi } from '../api/leaveApi';
 import { employeeApi } from '../api/employeeApi';
 import { useAuth } from '../context/AuthContext';
 import { Modal } from '../components/Modal';
+import { errorMessage } from '../utils/apiError';
+import { currentPeriod, payPeriods } from '../utils/periods';
 import {
   CalendarCheck2,
   Clock,
@@ -17,9 +19,11 @@ import {
 } from 'lucide-react';
 
 export const AttendanceLeaveView = () => {
-  const { user, hasRole } = useAuth();
+  const { hasRole } = useAuth();
+  // Payroll officers may look at attendance, but only these roles record it and handle leave
+  const canManage = hasRole('HR_MANAGER') || hasRole('DEPARTMENT_MANAGER');
   const [activeTab, setActiveTab] = useState('attendance');
-  const [payPeriod, setPayPeriod] = useState('2026-10');
+  const [payPeriod, setPayPeriod] = useState(currentPeriod());
   const [employees, setEmployees] = useState([]);
   const [attendanceList, setAttendanceList] = useState([]);
   const [overtimeList, setOvertimeList] = useState([]);
@@ -59,10 +63,10 @@ export const AttendanceLeaveView = () => {
     try {
       const [empRes, attRes, otRes, lReqRes, lTypeRes] = await Promise.all([
         employeeApi.getAll(),
-        attendanceApi.getPeriodAttendance(payPeriod).catch(() => ({ data: [] })),
-        attendanceApi.getPeriodOvertime(payPeriod).catch(() => ({ data: [] })),
-        leaveApi.getAllRequests().catch(() => ({ data: [] })),
-        leaveApi.getTypes().catch(() => ({ data: [] })),
+        attendanceApi.getPeriodAttendance(payPeriod),
+        attendanceApi.getPeriodOvertime(payPeriod),
+        canManage ? leaveApi.getAllRequests() : { data: [] },
+        leaveApi.getTypes(),
       ]);
       setEmployees(empRes.data || []);
       setAttendanceList(attRes.data || []);
@@ -79,7 +83,7 @@ export const AttendanceLeaveView = () => {
         setLeaveForm(prev => ({ ...prev, leaveTypeId: lTypeRes.data[0].id }));
       }
     } catch (err) {
-      console.error(err);
+      setFeedback({ type: 'error', text: errorMessage(err, 'Failed to load attendance and leave.') });
     }
   };
 
@@ -167,19 +171,20 @@ export const AttendanceLeaveView = () => {
               className="mono font-semibold"
               style={{ background: 'transparent', border: 'none', color: '#fff', fontSize: '0.9rem', outline: 'none', cursor: 'pointer' }}
             >
-              <option value="2026-10" style={{ background: '#1e293b' }}>2026-10</option>
-              <option value="2026-09" style={{ background: '#1e293b' }}>2026-09</option>
+              {payPeriods(payPeriod).map((p) => (
+                <option key={p} value={p} style={{ background: '#1e293b' }}>{p}</option>
+              ))}
             </select>
           </div>
 
-          {activeTab === 'attendance' && (
+          {canManage && activeTab === 'attendance' && (
             <button onClick={() => setIsAttendanceModalOpen(true)} className="btn btn-primary">
               <Plus size={16} />
               <span>Record Worked/No-Pay</span>
             </button>
           )}
 
-          {activeTab === 'overtime' && (
+          {canManage && activeTab === 'overtime' && (
             <button onClick={() => setIsOtModalOpen(true)} className="btn btn-primary">
               <Clock size={16} />
               <span>Log OT Hours</span>
@@ -228,13 +233,15 @@ export const AttendanceLeaveView = () => {
           <Clock size={16} />
           <span>Statutory Overtime Log ({overtimeList.length})</span>
         </button>
-        <button
-          onClick={() => setActiveTab('leaves')}
-          className={`tab-btn ${activeTab === 'leaves' ? 'active' : ''}`}
-        >
-          <Calendar size={16} />
-          <span>Leave Requests & Balances ({leaveRequests.length})</span>
-        </button>
+        {canManage && (
+          <button
+            onClick={() => setActiveTab('leaves')}
+            className={`tab-btn ${activeTab === 'leaves' ? 'active' : ''}`}
+          >
+            <Calendar size={16} />
+            <span>Leave Requests ({leaveRequests.length})</span>
+          </button>
+        )}
       </div>
 
       {/* Tab 1: Attendance Table */}

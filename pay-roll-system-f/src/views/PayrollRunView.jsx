@@ -1,9 +1,12 @@
 import React, { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { payrollApi } from '../api/payrollApi';
 import { reportApi } from '../api/reportApi';
 import { downloadBankCsv } from '../utils/downloadBankCsv';
 import { useAuth } from '../context/AuthContext';
 import { Modal } from '../components/Modal';
+import { errorMessage, nullIfNotFound } from '../utils/apiError';
+import { currentPeriod, payPeriods } from '../utils/periods';
 import { PayslipSheet } from '../components/PayslipSheet';
 import {
   Calculator,
@@ -21,7 +24,8 @@ import {
 
 export const PayrollRunView = () => {
   const { hasRole } = useAuth();
-  const [periodCode, setPeriodCode] = useState('2026-10');
+  const location = useLocation();
+  const [periodCode, setPeriodCode] = useState(location.state?.period || currentPeriod());
   const [payrollRun, setPayrollRun] = useState(null);
   const [runLines, setRunLines] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -43,7 +47,7 @@ export const PayrollRunView = () => {
     setFeedback(null);
     setBankBatch(null);
     try {
-      const res = await payrollApi.getRunByPeriod(period);
+      const res = await nullIfNotFound(payrollApi.getRunByPeriod(period));
       setPayrollRun(res.data);
       if (canPay && res.data?.status === 'LOCKED') {
         const batchRes = await payrollApi.getBankBatches(res.data.id);
@@ -56,9 +60,9 @@ export const PayrollRunView = () => {
         setRunLines([]);
       }
     } catch (err) {
-      // Period not calculated yet
       setPayrollRun(null);
       setRunLines([]);
+      setFeedback({ type: 'error', text: errorMessage(err, 'Failed to load the payroll run.') });
     } finally {
       setLoading(false);
     }
@@ -127,7 +131,8 @@ export const PayrollRunView = () => {
       const res = await reportApi.getEmployeePayslip(empId, periodCode);
       setSelectedPayslip(res.data);
     } catch (err) {
-      console.error(err);
+      setIsPayslipOpen(false);
+      setFeedback({ type: 'error', text: errorMessage(err, 'Failed to load the payslip.') });
     } finally {
       setPayslipLoading(false);
     }
@@ -160,9 +165,9 @@ export const PayrollRunView = () => {
               className="mono font-semibold"
               style={{ background: 'transparent', border: 'none', color: '#fff', fontSize: '0.9rem', outline: 'none', cursor: 'pointer' }}
             >
-              <option value="2026-10" style={{ background: '#1e293b' }}>2026-10 (Current)</option>
-              <option value="2026-09" style={{ background: '#1e293b' }}>2026-09 (Previous)</option>
-              <option value="2026-11" style={{ background: '#1e293b' }}>2026-11 (Next Period)</option>
+              {payPeriods(periodCode).map((p) => (
+                <option key={p} value={p} style={{ background: '#1e293b' }}>{p}</option>
+              ))}
             </select>
           </div>
 

@@ -70,8 +70,9 @@ public class EmployeeServiceImpl implements EmployeeService {
         if (employeeRepository.existsByEmpNo(request.getEmpNo())) {
             throw new BadRequestException("Employee number already exists: " + request.getEmpNo());
         }
-        if (employeeRepository.existsByNic(request.getNic())) {
-            throw new BadRequestException("Employee with NIC already exists: " + request.getNic());
+        String nic = normalizeNic(request.getNic());
+        if (employeeRepository.existsByNic(nic)) {
+            throw new BadRequestException("Employee with NIC already exists: " + nic);
         }
 
         Department department = departmentRepository.findById(request.getDepartmentId())
@@ -84,7 +85,7 @@ public class EmployeeServiceImpl implements EmployeeService {
                 .empNo(request.getEmpNo().trim())
                 .firstName(request.getFirstName().trim())
                 .lastName(request.getLastName().trim())
-                .nic(request.getNic().trim())
+                .nic(nic)
                 .joinedDate(request.getJoinedDate())
                 .department(department)
                 .designation(designation)
@@ -119,8 +120,14 @@ public class EmployeeServiceImpl implements EmployeeService {
         Designation designation = designationRepository.findById(request.getDesignationId())
                 .orElseThrow(() -> new ResourceNotFoundException("Designation not found with id: " + request.getDesignationId()));
 
-        employee.setFirstName(request.getFirstName());
-        employee.setLastName(request.getLastName());
+        String nic = normalizeNic(request.getNic());
+        if (!nic.equals(employee.getNic()) && employeeRepository.existsByNic(nic)) {
+            throw new BadRequestException("Employee with NIC already exists: " + nic);
+        }
+
+        employee.setFirstName(request.getFirstName().trim());
+        employee.setLastName(request.getLastName().trim());
+        employee.setNic(nic);
         employee.setJoinedDate(request.getJoinedDate());
         employee.setDepartment(department);
         employee.setDesignation(designation);
@@ -248,6 +255,10 @@ public class EmployeeServiceImpl implements EmployeeService {
     public void removeSalaryComponent(Long id) {
         salaryComponentRepository.deleteById(id);
         auditLogService.logAction("DELETE", "SalaryComponent", id);
+    }
+
+    private String normalizeNic(String nic) {
+        return nic.trim().toUpperCase();
     }
 
     private EmployeeResponse mapToResponse(Employee emp) {

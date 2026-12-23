@@ -3,6 +3,7 @@ import { loanApi } from '../api/loanApi';
 import { employeeApi } from '../api/employeeApi';
 import { useAuth } from '../context/AuthContext';
 import { Modal } from '../components/Modal';
+import { errorMessage } from '../utils/apiError';
 import {
   Coins,
   Plus,
@@ -42,12 +43,13 @@ export const LoansView = () => {
         employeeApi.getAll(),
       ]);
       setLoans(loanRes.data || []);
-      setEmployees((empRes.data || []).filter(e => e.active));
-      if (empRes.data?.length > 0) {
-        setLoanForm(prev => ({ ...prev, empId: empRes.data[0].id }));
+      const activeEmployees = (empRes.data || []).filter(e => e.active);
+      setEmployees(activeEmployees);
+      if (activeEmployees.length > 0) {
+        setLoanForm(prev => ({ ...prev, empId: activeEmployees[0].id }));
       }
     } catch (err) {
-      console.error(err);
+      setFeedback({ type: 'error', text: errorMessage(err, 'Failed to load loans.') });
     } finally {
       setLoading(false);
     }

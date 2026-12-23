@@ -5,6 +5,9 @@ import { payrollApi } from '../api/payrollApi';
 import { employeeApi } from '../api/employeeApi';
 import { reportApi } from '../api/reportApi';
 import { useCompany } from '../utils/useCompany';
+import { currentPeriod } from '../utils/periods';
+import { errorMessage } from '../utils/apiError';
+import { PAGE_ROLES } from '../config/pageRoles';
 import { StatCard } from '../components/StatCard';
 import {
   Users,
@@ -24,47 +27,45 @@ import {
 export const DashboardView = () => {
   const { user, hasRole } = useAuth();
   const navigate = useNavigate();
+  const canSeePayroll = PAGE_ROLES['/payroll'].some(hasRole);
+  const canSeeCForm = hasRole('PAYROLL_OFFICER') || hasRole('ACCOUNTANT');
   const company = useCompany();
 
   const [employees, setEmployees] = useState([]);
   const [currentRun, setCurrentRun] = useState(null);
   const [epfSummary, setEpfSummary] = useState(null);
   const [allRuns, setAllRuns] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
-  const activePeriod = '2026-10';
+  // The payroll shown: this month's, or the newest one while this month has none
+  const activePeriod = currentPeriod();
+  const shownPeriod = currentRun?.periodCode || activePeriod;
 
   useEffect(() => {
     fetchDashboardData();
   }, []);
 
   const fetchDashboardData = async () => {
-    setLoading(true);
     try {
       const [empRes, runsRes] = await Promise.all([
-        employeeApi.getAll().catch(() => ({ data: [] })),
-        payrollApi.getAllRuns().catch(() => ({ data: [] })),
+        employeeApi.getAll(),
+        canSeePayroll ? payrollApi.getAllRuns() : { data: [] },
       ]);
 
       setEmployees((empRes.data || []).filter(e => e.active));
       const runs = runsRes.data || [];
       setAllRuns(runs);
 
-      const latest = runs.find(r => r.periodCode === activePeriod) || runs[0];
+      const latest = runs.find(r => r.periodCode === activePeriod)
+        || [...runs].sort((a, b) => b.periodCode.localeCompare(a.periodCode))[0];
       setCurrentRun(latest);
 
-      if (latest) {
-        try {
-          const epfRes = await reportApi.getEPFCForm(activePeriod);
-          setEpfSummary(epfRes.data);
-        } catch {
-          // No calculated run yet
-        }
+      if (latest && canSeeCForm) {
+        const epfRes = await reportApi.getEPFCForm(latest.periodCode);
+        setEpfSummary(epfRes.data);
       }
     } catch (err) {
-      console.error('Failed to load dashboard data', err);
-    } finally {
-      setLoading(false);
+      setError(errorMessage(err, 'Failed to load the dashboard.'));
     }
   };
 
@@ -111,15 +112,23 @@ export const DashboardView = () => {
               <span>Launch Payroll Hub</span>
             </button>
           )}
-          <button
-            onClick={() => navigate('/reports')}
-            className="btn btn-secondary"
-          >
-            <FileSpreadsheet size={18} />
-            <span>Statutory Reports</span>
-          </button>
+          {canSeePayroll && (
+            <button
+              onClick={() => navigate('/reports')}
+              className="btn btn-secondary"
+            >
+              <FileSpreadsheet size={18} />
+              <span>Statutory Reports</span>
+            </button>
+          )}
         </div>
       </div>
+
+      {error && (
+        <div className="no-print" style={{ padding: '0.85rem 1.25rem', borderRadius: 'var(--radius-md)', marginBottom: '1.5rem', background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.3)', color: '#f87171' }}>
+          {error}
+        </div>
+      )}
 
       {/* KPI Stats Grid */}
       <div className="stats-grid">
@@ -131,29 +140,29 @@ export const DashboardView = () => {
           color="indigo"
         />
 
-        <StatCard
-          label={`Period Gross (${activePeriod})`}
+        {canSeePayroll && <StatCard
+          label={`Period Gross (${shownPeriod})`}
           value={formatLKR(currentRun?.totalGross)}
           sub="Basic + Allowances + OT"
           icon={Coins}
           color="indigo"
-        />
+        />}
 
-        <StatCard
-          label={`Net Pay Liability (${activePeriod})`}
+        {canSeePayroll && <StatCard
+          label={`Net Pay Liability (${shownPeriod})`}
           value={formatLKR(currentRun?.totalNet)}
           sub="Direct Bank Payout"
           icon={TrendingUp}
           color="emerald"
-        />
+        />}
 
-        <StatCard
+        {canSeeCForm && <StatCard
           label="Total EPF (20% Combined)"
-          value={formatLKR(epfSummary?.grandTotalContribution || (currentRun?.totalGross ? currentRun.totalGross * 0.20 : 0))}
+          value={formatLKR(epfSummary?.grandTotalContribution)}
           sub="8% Employee + 12% Employer"
           icon={Scale}
           color="amber"
-        />
+        />}
       </div>
 
       {/* Statutory Rules & Compliance Quick Overview */}
@@ -214,12 +223,12 @@ export const DashboardView = () => {
         </div>
 
         {/* Current Period Actions & Status */}
-        <div className="glass-card">
+        {canSeePayroll && <div className="glass-card">
           <div className="card-header">
             <div>
               <div className="card-title">
                 <Calculator size={20} color="#6366f1" />
-                <span>Payroll Execution Hub ({activePeriod})</span>
+                <span>Payroll Execution Hub ({shownPeriod})</span>
               </div>
               <div className="card-subtitle">Monthly engine calculation & lock status</div>
             </div>
@@ -266,11 +275,11 @@ export const DashboardView = () => {
               <span>Export Bank Transfer CSV & Payslips</span>
             </button>
           </div>
-        </div>
+        </div>}
       </div>
 
       {/* Historical Payroll Runs Table */}
-      <div className="glass-card">
+      {canSeePayroll && <div className="glass-card">
         <div className="card-header">
           <div>
             <div className="card-title">
@@ -324,7 +333,7 @@ export const DashboardView = () => {
                     </td>
                     <td>
                       <button
-                        onClick={() => navigate('/payroll')}
+                        onClick={() => navigate('/payroll', { state: { period: run.periodCode } })}
                         className="btn btn-secondary btn-sm"
                       >
                         Inspect Lines
@@ -336,7 +345,7 @@ export const DashboardView = () => {
             </tbody>
           </table>
         </div>
-      </div>
+      </div>}
     </div>
   );
 };

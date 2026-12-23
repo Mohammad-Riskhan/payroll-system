@@ -4,6 +4,8 @@ import { payrollApi } from '../api/payrollApi';
 import { downloadBankCsv } from '../utils/downloadBankCsv';
 import { useAuth } from '../context/AuthContext';
 import { Modal } from '../components/Modal';
+import { errorMessage, nullIfNotFound } from '../utils/apiError';
+import { currentPeriod, payPeriods } from '../utils/periods';
 import { PayslipSheet } from '../components/PayslipSheet';
 import {
   FileSpreadsheet,
@@ -20,8 +22,9 @@ import {
 
 export const ReportsPayslipsView = () => {
   const { hasRole } = useAuth();
-  const [periodCode, setPeriodCode] = useState('2026-10');
-  const [activeTab, setActiveTab] = useState('epf-cform');
+  const canSeeCForm = hasRole('PAYROLL_OFFICER') || hasRole('ACCOUNTANT');
+  const [periodCode, setPeriodCode] = useState(currentPeriod());
+  const [activeTab, setActiveTab] = useState(canSeeCForm ? 'epf-cform' : 'payslips');
   const [epfReport, setEpfReport] = useState(null);
   const [payslips, setPayslips] = useState([]);
   const [payrollRun, setPayrollRun] = useState(null);
@@ -37,18 +40,19 @@ export const ReportsPayslipsView = () => {
 
   const loadReports = async (period) => {
     setLoading(true);
+    setError('');
     try {
       const [epfRes, slipsRes, runRes] = await Promise.all([
-        reportApi.getEPFCForm(period).catch(() => ({ data: null })),
-        reportApi.getAllPayslips(period).catch(() => ({ data: [] })),
-        payrollApi.getRunByPeriod(period).catch(() => ({ data: null })),
+        canSeeCForm ? nullIfNotFound(reportApi.getEPFCForm(period)) : { data: null },
+        reportApi.getAllPayslips(period),
+        nullIfNotFound(payrollApi.getRunByPeriod(period)),
       ]);
 
       setEpfReport(epfRes.data);
       setPayslips(slipsRes.data || []);
       setPayrollRun(runRes.data);
     } catch (err) {
-      console.error(err);
+      setError(errorMessage(err, 'Failed to load reports.'));
     } finally {
       setLoading(false);
     }
@@ -94,8 +98,9 @@ export const ReportsPayslipsView = () => {
               className="mono font-semibold"
               style={{ background: 'transparent', border: 'none', color: '#fff', fontSize: '0.9rem', outline: 'none', cursor: 'pointer' }}
             >
-              <option value="2026-10" style={{ background: '#1e293b' }}>2026-10</option>
-              <option value="2026-09" style={{ background: '#1e293b' }}>2026-09</option>
+              {payPeriods(periodCode).map((p) => (
+                <option key={p} value={p} style={{ background: '#1e293b' }}>{p}</option>
+              ))}
             </select>
           </div>
 
@@ -104,7 +109,7 @@ export const ReportsPayslipsView = () => {
             <span>Print Current Report</span>
           </button>
 
-          {payrollRun?.status === 'LOCKED' && (hasRole('PAYROLL_OFFICER') || hasRole('ACCOUNTANT')) && (
+          {payrollRun?.status === 'LOCKED' && canSeeCForm && (
             <button
               onClick={handleDownloadCsv}
               className="btn btn-secondary"
@@ -125,13 +130,15 @@ export const ReportsPayslipsView = () => {
 
       {/* Tabs */}
       <div className="tabs-nav no-print">
-        <button
-          onClick={() => setActiveTab('epf-cform')}
-          className={`tab-btn ${activeTab === 'epf-cform' ? 'active' : ''}`}
-        >
-          <FileSpreadsheet size={16} />
-          <span>Statutory EPF Form 'C' Return</span>
-        </button>
+        {canSeeCForm && (
+          <button
+            onClick={() => setActiveTab('epf-cform')}
+            className={`tab-btn ${activeTab === 'epf-cform' ? 'active' : ''}`}
+          >
+            <FileSpreadsheet size={16} />
+            <span>Statutory EPF Form 'C' Return</span>
+          </button>
+        )}
         <button
           onClick={() => setActiveTab('payslips')}
           className={`tab-btn ${activeTab === 'payslips' ? 'active' : ''}`}

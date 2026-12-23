@@ -1,5 +1,6 @@
 package com.payroll.dto;
 
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -26,6 +27,7 @@ public class OvertimeDto {
     private String payPeriod;
     @NotNull(message = "OT hours is required")
     @DecimalMin(value = "0.00", message = "OT hours must be non-negative")
+    @DecimalMax(value = "300.00", message = "OT hours cannot exceed 300 a month")
     private BigDecimal otHours;
     private BigDecimal otAmount;
 }

@@ -1,5 +1,8 @@
 package com.payroll.dto;
 
+import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.Digits;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
@@ -27,8 +30,15 @@ public class EmployeeSalaryComponentDto {
     private Boolean isEpfLiable;
     @NotNull(message = "Amount is required")
     @DecimalMin(value = "0.00", message = "Amount must be non-negative")
+    @Digits(integer = 10, fraction = 2, message = "Amount is too large or has more than 2 decimals")
     private BigDecimal amount;
     @NotNull(message = "Effective from date is required")
     private LocalDate effectiveFrom;
     private LocalDate effectiveTo;
+
+    @JsonIgnore
+    @AssertTrue(message = "Effective to date cannot be before the effective from date")
+    public boolean isDateRangeValid() {
+        return effectiveFrom == null || effectiveTo == null || !effectiveTo.isBefore(effectiveFrom);
+    }
 }

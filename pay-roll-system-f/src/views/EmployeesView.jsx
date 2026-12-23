@@ -3,6 +3,7 @@ import { employeeApi } from '../api/employeeApi';
 import { organizationApi } from '../api/organizationApi';
 import { useAuth } from '../context/AuthContext';
 import { Modal } from '../components/Modal';
+import { errorMessage } from '../utils/apiError';
 import {
   Users,
   UserPlus,
@@ -44,8 +45,8 @@ export const EmployeesView = () => {
     departmentId: '',
     designationId: '',
     basicSalary: '',
-    bankName: 'Commercial Bank of Ceylon',
-    branchName: 'Colombo Corporate',
+    bankName: '',
+    branchName: '',
     accountNo: '',
   });
 
@@ -91,26 +92,31 @@ export const EmployeesView = () => {
         setFormData(prev => ({ ...prev, designationId: desigRes.data[0].id }));
       }
     } catch (err) {
-      console.error('Failed to load employee data', err);
+      setFeedback({ type: 'error', text: errorMessage(err, 'Failed to load employees.') });
     } finally {
       setLoading(false);
     }
   };
 
+  const nextEmpNo = () => {
+    const numbers = employees.map((emp) => Number(/^EMP(\d+)$/.exec(emp.empNo)?.[1] || 0));
+    return `EMP${String(Math.max(0, ...numbers) + 1).padStart(3, '0')}`;
+  };
+
   const handleOpenAddModal = () => {
     setEditingEmp(null);
     setFormData({
-      empNo: `EMP00${employees.length + 1}`,
+      empNo: nextEmpNo(),
       firstName: '',
       lastName: '',
       nic: '',
       joinedDate: new Date().toISOString().split('T')[0],
       departmentId: departments[0]?.id || '',
       designationId: designations[0]?.id || '',
-      basicSalary: '150000.00',
-      bankName: 'Commercial Bank of Ceylon',
-      branchName: 'Colombo Corporate',
-      accountNo: '800' + Math.floor(1000000 + Math.random() * 9000000),
+      basicSalary: '',
+      bankName: '',
+      branchName: '',
+      accountNo: '',
     });
     setIsModalOpen(true);
   };
@@ -127,9 +133,9 @@ export const EmployeesView = () => {
       departmentId: emp.departmentId || departments.find(d => d.name === (emp.departmentName || emp.department))?.id || departments[0]?.id,
       designationId: emp.designationId || designations.find(d => d.title === (emp.designationTitle || emp.designation))?.id || designations[0]?.id,
       basicSalary: emp.basicSalary,
-      bankName: bank.bankName || emp.bankName || 'Commercial Bank of Ceylon',
-      branchName: bank.branchName || emp.branchName || 'Colombo Corporate',
-      accountNo: bank.accountNo || emp.accountNo || '',
+      bankName: bank.bankName || '',
+      branchName: bank.branchName || '',
+      accountNo: bank.accountNo || '',
     });
     setIsModalOpen(true);
   };
@@ -229,7 +235,7 @@ export const EmployeesView = () => {
       });
       setIsComponentModalOpen(true);
     } catch (err) {
-      console.error(err);
+      setFeedback({ type: 'error', text: errorMessage(err, 'Failed to load salary components.') });
     }
   };
 
@@ -257,7 +263,7 @@ export const EmployeesView = () => {
       setEmpComponents(res.data || []);
       setFeedback({ type: 'success', text: 'Salary component removed.' });
     } catch (err) {
-      setFeedback({ type: 'error', text: 'Failed to remove component.' });
+      setFeedback({ type: 'error', text: errorMessage(err, 'Failed to remove component.') });
     }
   };
 
@@ -392,23 +398,25 @@ export const EmployeesView = () => {
                     </td>
                     <td>
                       <div style={{ fontSize: '0.8rem', fontWeight: 500 }}>
-                        {emp.bankDetail?.bankName || emp.bankName || 'Commercial Bank of Ceylon'}
+                        {emp.bankDetail?.bankName || 'Not recorded'}
                       </div>
                       <div className="mono text-dim" style={{ fontSize: '0.75rem' }}>
-                        {emp.bankDetail?.accountNo || emp.accountNo || 'N/A'}
+                        {emp.bankDetail?.accountNo}
                       </div>
                     </td>
                     <td className="text-dim" style={{ fontSize: '0.8rem' }}>{emp.joinedDate}</td>
                     <td>
                       <div style={{ display: 'flex', gap: '0.4rem', justifyContent: 'center' }}>
-                        <button
-                          onClick={() => handleOpenComponentsModal(emp)}
-                          className="btn-icon"
-                          title="Salary Allowances & Deductions"
-                          style={{ color: '#818cf8' }}
-                        >
-                          <Sliders size={15} />
-                        </button>
+                        {(hasRole('HR_MANAGER') || hasRole('PAYROLL_OFFICER')) && (
+                          <button
+                            onClick={() => handleOpenComponentsModal(emp)}
+                            className="btn-icon"
+                            title="Salary Allowances & Deductions"
+                            style={{ color: '#818cf8' }}
+                          >
+                            <Sliders size={15} />
+                          </button>
+                        )}
                         {(hasRole('SUPER_ADMIN') || hasRole('HR_MANAGER')) && (
                           <button
                             onClick={() => handleOpenEditModal(emp)}
@@ -729,6 +737,7 @@ export const EmployeesView = () => {
                         <button
                           onClick={() => handleRemoveComponent(sc.id)}
                           className="btn-icon"
+                          disabled={!hasRole('HR_MANAGER')}
                           style={{ color: '#f87171' }}
                         >
                           <Trash2 size={14} />
