@@ -54,6 +54,7 @@ export const EmployeesView = () => {
     componentId: '',
     amount: '',
     effectiveFrom: new Date().toISOString().split('T')[0],
+    effectiveTo: '',
   });
 
   const [feedback, setFeedback] = useState(null);
@@ -179,9 +180,10 @@ export const EmployeesView = () => {
       const res = await employeeApi.getSalaryComponents(emp.id);
       setEmpComponents(res.data || []);
       setNewComponentData({
-        componentId: payComponents[0]?.id || '',
+        componentId: assignableComponents[0]?.id || '',
         amount: '10000.00',
         effectiveFrom: new Date().toISOString().split('T')[0],
+        effectiveTo: '',
       });
       setIsComponentModalOpen(true);
     } catch (err) {
@@ -196,12 +198,13 @@ export const EmployeesView = () => {
         componentId: Number(newComponentData.componentId),
         amount: Number(newComponentData.amount),
         effectiveFrom: newComponentData.effectiveFrom,
+        effectiveTo: newComponentData.effectiveTo || null,
       });
       const res = await employeeApi.getSalaryComponents(selectedEmpForComponents.id);
       setEmpComponents(res.data || []);
       setFeedback({ type: 'success', text: 'Salary component assigned successfully!' });
     } catch (err) {
-      setFeedback({ type: 'error', text: 'Failed to assign salary component.' });
+      setFeedback({ type: 'error', text: err.response?.data?.message || 'Failed to assign salary component.' });
     }
   };
 
@@ -215,6 +218,10 @@ export const EmployeesView = () => {
       setFeedback({ type: 'error', text: 'Failed to remove component.' });
     }
   };
+
+  // The engine calculates the others itself, so the API refuses to assign them
+  const assignableComponents = payComponents.filter(c =>
+    c.type !== 'STATUTORY_DEDUCTION' && !['BASIC', 'OVERTIME', 'NO_PAY', 'LOAN_INSTALLMENT'].includes(c.code));
 
   const formatLKR = (amount) => {
     if (!amount) return 'LKR 0.00';
@@ -631,7 +638,7 @@ export const EmployeesView = () => {
                   onChange={(e) => setNewComponentData({ ...newComponentData, componentId: e.target.value })}
                   required
                 >
-                  {payComponents.filter(c => c.code !== 'BASIC').map((c) => (
+                  {assignableComponents.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name} ({c.type} {c.isEpfLiable ? '• EPF' : ''})
                     </option>
@@ -658,6 +665,16 @@ export const EmployeesView = () => {
                   value={newComponentData.effectiveFrom}
                   onChange={(e) => setNewComponentData({ ...newComponentData, effectiveFrom: e.target.value })}
                   required
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Effective To (Optional)</label>
+                <input
+                  type="date"
+                  className="form-control"
+                  value={newComponentData.effectiveTo}
+                  min={newComponentData.effectiveFrom}
+                  onChange={(e) => setNewComponentData({ ...newComponentData, effectiveTo: e.target.value })}
                 />
               </div>
             </div>

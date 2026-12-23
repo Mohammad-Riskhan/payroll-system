@@ -125,8 +125,9 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
             List<EmployeeSalaryComponent> salaryComponents = salaryComponentRepository
                     .findActiveComponentsForEmployee(emp.getId(), effectiveDate);
 
+            BigDecimal allowances = BigDecimal.ZERO;
             BigDecimal allowancesEpfLiable = BigDecimal.ZERO;
-            BigDecimal allowancesNonEpfTaxable = BigDecimal.ZERO;
+            BigDecimal allowancesTaxable = BigDecimal.ZERO;
             BigDecimal otherFixedDeductions = BigDecimal.ZERO;
 
             List<PayslipItem> payslipItems = new ArrayList<>();
@@ -143,10 +144,12 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
                 BigDecimal amount = sc.getAmount();
 
                 if ("EARNING".equalsIgnoreCase(comp.getType())) {
+                    allowances = allowances.add(amount);
                     if (Boolean.TRUE.equals(comp.getIsEpfLiable())) {
                         allowancesEpfLiable = allowancesEpfLiable.add(amount);
-                    } else if (Boolean.TRUE.equals(comp.getIsTaxable())) {
-                        allowancesNonEpfTaxable = allowancesNonEpfTaxable.add(amount);
+                    }
+                    if (Boolean.TRUE.equals(comp.getIsTaxable())) {
+                        allowancesTaxable = allowancesTaxable.add(amount);
                     }
                     payslipItems.add(PayslipItem.builder()
                             .componentName(comp.getName())
@@ -185,10 +188,9 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
                 epfLiableEarnings = BigDecimal.ZERO;
             }
 
-            // Taxable Earnings = Basic + Allowances + OT - No Pay Deduction
+            // Taxable Earnings = Basic + Taxable Allowances + OT - No Pay Deduction
             BigDecimal taxableEarnings = basicSalary
-                    .add(allowancesEpfLiable)
-                    .add(allowancesNonEpfTaxable)
+                    .add(allowancesTaxable)
                     .add(otAmount)
                     .subtract(noPayDeduction);
             if (taxableEarnings.compareTo(BigDecimal.ZERO) < 0) {
@@ -197,8 +199,7 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
 
             // Total Gross Earnings
             BigDecimal grossEarnings = basicSalary
-                    .add(allowancesEpfLiable)
-                    .add(allowancesNonEpfTaxable)
+                    .add(allowances)
                     .add(otAmount);
 
             // Statutory Calculations

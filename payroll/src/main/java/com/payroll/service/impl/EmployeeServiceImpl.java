@@ -14,11 +14,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class EmployeeServiceImpl implements EmployeeService {
+
+    /** Amounts the payroll engine works out itself; assigning them as well would count them twice. */
+    private static final Set<String> ENGINE_COMPONENTS = Set.of("BASIC", "OVERTIME", "NO_PAY", "LOAN_INSTALLMENT");
 
     private final EmployeeRepository employeeRepository;
     private final DepartmentRepository departmentRepository;
@@ -162,6 +166,9 @@ public class EmployeeServiceImpl implements EmployeeService {
                 .orElseThrow(() -> new ResourceNotFoundException("Employee not found: " + dto.getEmpId()));
         PayComponent payComponent = payComponentRepository.findById(dto.getComponentId())
                 .orElseThrow(() -> new ResourceNotFoundException("Component not found: " + dto.getComponentId()));
+        if (ENGINE_COMPONENTS.contains(payComponent.getCode()) || "STATUTORY_DEDUCTION".equals(payComponent.getType())) {
+            throw new BadRequestException(payComponent.getName() + " is calculated by the payroll engine and cannot be assigned");
+        }
 
         EmployeeSalaryComponent component = EmployeeSalaryComponent.builder()
                 .employee(employee)
