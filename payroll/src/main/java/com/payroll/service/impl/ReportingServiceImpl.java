@@ -6,6 +6,7 @@ import com.payroll.dto.PayslipItemDto;
 import com.payroll.dto.PayslipResponse;
 import com.payroll.entity.*;
 import com.payroll.repository.*;
+import com.payroll.service.PayrollEngineService;
 import com.payroll.service.ReportingService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -24,8 +25,7 @@ public class ReportingServiceImpl implements ReportingService {
     private final CompanyRepository companyRepository;
     private final PayslipRepository payslipRepository;
     private final PayrollRunRepository payrollRunRepository;
-    private final PayrollRunLineRepository payrollRunLineRepository;
-    private final EmployeeBankDetailRepository bankDetailRepository;
+    private final PayrollEngineService payrollEngineService;
 
     @Override
     @Transactional(readOnly = true)
@@ -100,35 +100,33 @@ public class ReportingServiceImpl implements ReportingService {
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public String generateBankTransferCsv(Long payrollRunId) {
         PayrollRun run = payrollRunRepository.findById(payrollRunId)
                 .orElseThrow(() -> new ResourceNotFoundException("Payroll run not found with id: " + payrollRunId));
 
-        List<PayrollRunLine> lines = payrollRunLineRepository.findByPayrollRunId(payrollRunId);
+        List<PayrollRunLine> lines = payrollEngineService.getPayableLines(payrollRunId);
+        String period = run.getPayrollPeriod().getPeriodCode();
 
         StringBuilder csv = new StringBuilder();
         csv.append("Beneficiary Name,Account Number,Bank Name,Branch Name,NIC,Net Amount (LKR),Reference\n");
 
         for (PayrollRunLine line : lines) {
             Employee emp = line.getEmployee();
-            EmployeeBankDetail bank = bankDetailRepository.findByEmployeeId(emp.getId()).orElse(null);
-
-            String bankName = bank != null ? bank.getBankName() : "N/A";
-            String branchName = bank != null ? bank.getBranchName() : "N/A";
-            String accountNo = bank != null ? bank.getAccountNo() : "N/A";
-            String period = run.getPayrollPeriod() != null ? run.getPayrollPeriod().getPeriodCode() : "";
-
-            csv.append("\"").append(emp.getFirstName()).append(" ").append(emp.getLastName()).append("\",")
-                    .append("\"").append(accountNo).append("\",")
-                    .append("\"").append(bankName).append("\",")
-                    .append("\"").append(branchName).append("\",")
-                    .append("\"").append(emp.getNic()).append("\",")
+            csv.append(quote(emp.getFirstName() + " " + emp.getLastName())).append(",")
+                    .append(quote(line.getBankAccountNo())).append(",")
+                    .append(quote(line.getBankName())).append(",")
+                    .append(quote(line.getBankBranch())).append(",")
+                    .append(quote(emp.getNic())).append(",")
                     .append(line.getNetPay().toPlainString()).append(",")
-                    .append("\"SALARY-").append(period).append("-").append(emp.getEmpNo()).append("\"\n");
+                    .append(quote("SALARY-" + period + "-" + emp.getEmpNo())).append("\n");
         }
 
         return csv.toString();
+    }
+
+    private static String quote(String value) {
+        return "\"" + (value == null ? "" : value.replace("\"", "\"\"")) + "\"";
     }
 
     private PayslipResponse mapToPayslipResponse(Payslip payslip) {

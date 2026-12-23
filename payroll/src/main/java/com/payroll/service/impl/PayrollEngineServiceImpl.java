@@ -444,11 +444,38 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
 
     @Override
     @Transactional
+    public List<PayrollRunLine> getPayableLines(Long payrollRunId) {
+        PayrollRun payrollRun = payrollRunRepository.findById(payrollRunId)
+                .orElseThrow(() -> new ResourceNotFoundException("Payroll run not found with id: " + payrollRunId));
+        if (!"LOCKED".equalsIgnoreCase(payrollRun.getStatus())) {
+            throw new BadRequestException("Lock the payroll run before paying it: a draft can still change");
+        }
+
+        List<PayrollRunLine> lines = payrollRunLineRepository.findByPayrollRunId(payrollRunId).stream()
+                .filter(l -> l.getNetPay().signum() > 0)
+                .toList();
+        // Accounts may have been added after the run was locked
+        lines.stream().filter(l -> l.getBankAccountNo() == null).forEach(this::copyBankDetails);
+        String missing = lines.stream()
+                .filter(l -> l.getBankAccountNo() == null)
+                .map(l -> l.getEmployee().getEmpNo())
+                .collect(Collectors.joining(", "));
+        if (!missing.isEmpty()) {
+            throw new BadRequestException("No bank account recorded for: " + missing);
+        }
+        return lines;
+    }
+
+    @Override
+    @Transactional
     public BankTransferBatchResponse generateBankTransferBatch(Long payrollRunId) {
         PayrollRun payrollRun = payrollRunRepository.findById(payrollRunId)
                 .orElseThrow(() -> new ResourceNotFoundException("Payroll run not found with id: " + payrollRunId));
 
-        List<PayrollRunLine> lines = payrollRunLineRepository.findByPayrollRunId(payrollRunId);
+        List<PayrollRunLine> lines = getPayableLines(payrollRunId);
+        if (!bankTransferBatchRepository.findByPayrollRunId(payrollRunId).isEmpty()) {
+            throw new BadRequestException("A bank transfer batch already exists for this payroll run");
+        }
         BigDecimal totalNet = lines.stream()
                 .map(PayrollRunLine::getNetPay)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);

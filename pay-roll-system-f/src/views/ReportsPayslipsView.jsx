@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 
 export const ReportsPayslipsView = () => {
-  const { user } = useAuth();
+  const { hasRole } = useAuth();
   const [periodCode, setPeriodCode] = useState('2026-10');
   const [activeTab, setActiveTab] = useState('epf-cform');
   const [epfReport, setEpfReport] = useState(null);
@@ -103,7 +103,7 @@ export const ReportsPayslipsView = () => {
             <span>Print Current Report</span>
           </button>
 
-          {payrollRun?.id && (
+          {payrollRun?.status === 'LOCKED' && (hasRole('PAYROLL_OFFICER') || hasRole('ACCOUNTANT')) && (
             <button
               onClick={handleDownloadCsv}
               className="btn btn-secondary"

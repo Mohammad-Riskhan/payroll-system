@@ -5,6 +5,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class LockedRecordsTests extends IntegrationTestBase {
@@ -27,6 +29,33 @@ class LockedRecordsTests extends IntegrationTestBase {
 
         assertEquals(payslip, data(get("admin", payslipPath)));
         assertEquals(line, line(run, "EMP001"));
+    }
+
+    @Test
+    @DisplayName("Only a locked run can be paid, once, and only when every account is known")
+    void bankTransferRules() throws Exception {
+        long run = calculate("2026-10");
+        String csvPath = "/reports/bank-transfer-csv/" + run;
+        String batchPath = "/payroll/" + run + "/bank-batch";
+        get("accountant", csvPath).andExpect(status().isBadRequest());
+        post("accountant", batchPath, null).andExpect(status().isBadRequest());
+
+        jdbc.update("DELETE FROM employee_bank_details WHERE emp_id = ?", employeeId("EMP002"));
+        calculate("2026-10");
+        lock(run);
+        get("accountant", csvPath).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("No bank account recorded for: EMP002"));
+        post("accountant", batchPath, null).andExpect(status().isBadRequest());
+
+        // Adding the account afterwards is enough
+        jdbc.update("INSERT INTO employee_bank_details (emp_id, bank_name, branch_name, account_no) VALUES (?, ?, 'Main', '42')",
+                employeeId("EMP002"), "The \"Best\" Bank");
+        String csv = get("accountant", csvPath).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertTrue(csv.contains("\"42\",\"The \"\"Best\"\" Bank\",\"Main\""), csv);
+
+        JsonNode batch = data(post("accountant", batchPath, null).andExpect(status().isOk()));
+        assertAmount(data(get("admin", "/payroll/runs/" + run)).path("totalNet").asText(), batch, "totalAmount");
+        post("accountant", batchPath, null).andExpect(status().isBadRequest());
     }
 
     @Test
