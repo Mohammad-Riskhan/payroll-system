@@ -1,0 +1,33 @@
+[Unit]
+Description=Payroll Management System backend
+Wants=network-online.target
+After=network-online.target mysql.service
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=payroll
+Group=payroll
+WorkingDirectory=/opt/payroll
+# Read by systemd as root, so the payroll user needs no access to the file
+EnvironmentFile=/etc/payroll.env
+ExecStart=/usr/bin/java -Xmx512m -jar /opt/payroll/payroll-0.0.1-SNAPSHOT.jar
+
+Restart=on-failure
+RestartSec=10
+# Java ends with 143 after a normal stop
+SuccessExitStatus=143
+TimeoutStopSec=30
+
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

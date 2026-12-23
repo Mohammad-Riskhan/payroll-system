@@ -45,6 +45,8 @@ Backend, in `payroll/.env` or the real environment:
 | `DB_URL` | no | JDBC address; default is `payroll` on localhost:3306 |
 | `DB_USERNAME` | no | Database user; default `root` |
 | `ADMIN_INITIAL_PASSWORD` | no | Replaces the demo password of the administrators on the next start. A password already changed is kept. |
+| `CORS_ALLOWED_ORIGINS` | no | Browser addresses of the frontend, separated by commas; default is localhost, ports 5173 and 3000 |
+| `SERVER_PORT` | no | Port of the backend; default `8080` |
 | `TEST_DB_URL` | no | Database for the tests; default is `payroll_test` on localhost |
 
 Frontend, in `pay-roll-system-f/.env.local`:
@@ -53,7 +55,7 @@ Frontend, in `pay-roll-system-f/.env.local`:
 | --- | --- | --- |
 | `VITE_API_BASE_URL` | no | Backend address; default `http://localhost:8080/api/v1` |
 
-The backend accepts browsers from localhost ports 5173 and 3000 only. To host the frontend elsewhere, add its address in `CorsConfig.java`.
+The backend does not start while a required variable is missing, or while `JWT_SECRET` is too short, and says which one. To run it on a server, see [payroll/deploy](payroll/deploy/README.md).
 
 ## Features
 
