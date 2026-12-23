@@ -7,5 +7,7 @@
 			"path": "payroll"
 		}
 	],
-	"settings": {}
+	"settings": {
+		"java.compile.nullAnalysis.mode": "automatic"
+	}
 }
