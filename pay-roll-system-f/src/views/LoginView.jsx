@@ -143,7 +143,7 @@ export const LoginView = () => {
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.75rem' }}>
             <Shield size={14} color="#818cf8" />
             <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-              One-Click Role Test Switcher
+              {DEMO_ACCOUNTS.length > 1 ? 'One-Click Role Test Switcher' : 'Try the demo: click to fill in'}
             </span>
           </div>
 
