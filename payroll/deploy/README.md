@@ -42,12 +42,12 @@ sudo test -e /etc/payroll.env || sudo install -m 600 -o root -g root /tmp/payrol
 sudo perl -i -pe 's/^JWT_SECRET=$/"JWT_SECRET=" . `openssl rand -hex 32 | tr -d "\\n"`/e' /etc/payroll.env
 sudo perl -i -pe 's/^DB_PASSWORD=$/"DB_PASSWORD=Db_" . `openssl rand -hex 24 | tr -d "\\n"`/e' /etc/payroll.env
 
-# Enter ADMIN_INITIAL_PASSWORD and CORS_ALLOWED_ORIGINS
+# Enter ADMIN_INITIAL_PASSWORD
 sudo nano /etc/payroll.env
 sudo stat -c '%a %U:%G' /etc/payroll.env      # 600 root:root
 ```
 
-`CORS_ALLOWED_ORIGINS` is the address of the frontend, not of the backend. Without it browsers cannot log in.
+`CORS_ALLOWED_ORIGINS` is the address of the frontend, `https://payroll.riskhan.me`, without a slash at the end. If it is wrong, browsers cannot log in.
 
 Keep `JWT_SECRET` the same from then on. Changing it logs every user out.
 
@@ -128,7 +128,23 @@ sudo certbot --nginx -d payrollbk.riskhan.me
 curl -i https://payrollbk.riskhan.me/api/v1/auth/me      # 401 with JSON
 ```
 
-Port 8081 does not need to be open in the AWS security group. `npm run build` in `pay-roll-system-f` already uses this address.
+Port 8081 does not need to be open in the AWS security group.
+
+## 10. Frontend
+
+On the development computer:
+
+```
+cd pay-roll-system-f
+npm ci
+npm run build
+```
+
+The build calls `https://payrollbk.riskhan.me/api/v1` (set in `.env.production`). Upload the contents of `dist/` to the web folder of `payroll.riskhan.me`, then check that the backend accepts it:
+
+```
+curl -s -o /dev/null -w '%{http_code}\n' -X OPTIONS https://payrollbk.riskhan.me/api/v1/auth/login -H 'Origin: https://payroll.riskhan.me' -H 'Access-Control-Request-Method: POST'      # 200
+```
 
 ## Updating
 
