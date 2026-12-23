@@ -47,4 +47,34 @@ public class PayrollRunLine extends AuditableEntity {
     @Column(nullable = false, precision = 12, scale = 2)
     @Builder.Default
     private BigDecimal shortfall = BigDecimal.ZERO;
+
+    // Details as they were for this payroll; later employee changes must not alter them
+
+    @Column(name = "basic_salary", precision = 12, scale = 2)
+    private BigDecimal basicSalary;
+
+    private String department;
+
+    private String designation;
+
+    @Column(name = "bank_name", length = 100)
+    private String bankName;
+
+    @Column(name = "bank_branch", length = 100)
+    private String bankBranch;
+
+    @Column(name = "bank_account_no", length = 50)
+    private String bankAccountNo;
+
+    @Column(name = "epf_liable_earnings", precision = 12, scale = 2)
+    private BigDecimal epfLiableEarnings;
+
+    @Column(name = "employer_epf", precision = 12, scale = 2)
+    private BigDecimal employerEpf;
+
+    @Column(name = "employer_etf", precision = 12, scale = 2)
+    private BigDecimal employerEtf;
+
+    @Column(name = "other_deductions", precision = 12, scale = 2)
+    private BigDecimal otherDeductions;
 }

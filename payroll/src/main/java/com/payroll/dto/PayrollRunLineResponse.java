@@ -21,6 +21,7 @@ public class PayrollRunLineResponse {
     private String designation;
     private BigDecimal basicSalary;
     private BigDecimal grossEarnings;
+    private BigDecimal epfLiableEarnings;
     private BigDecimal employeeEpf;
     private BigDecimal employerEpf;
     private BigDecimal employerEtf;

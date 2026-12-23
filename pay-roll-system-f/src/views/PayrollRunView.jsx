@@ -26,6 +26,8 @@ export const PayrollRunView = () => {
   const [runLines, setRunLines] = useState([]);
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState(null);
+  const [bankBatch, setBankBatch] = useState(null);
+  const canPay = hasRole('PAYROLL_OFFICER') || hasRole('ACCOUNTANT');
 
   // Payslip Modal State
   const [selectedPayslip, setSelectedPayslip] = useState(null);
@@ -39,9 +41,14 @@ export const PayrollRunView = () => {
   const loadPayrollData = async (period) => {
     setLoading(true);
     setFeedback(null);
+    setBankBatch(null);
     try {
       const res = await payrollApi.getRunByPeriod(period);
       setPayrollRun(res.data);
+      if (canPay && res.data?.status === 'LOCKED') {
+        const batchRes = await payrollApi.getBankBatches(res.data.id);
+        setBankBatch(batchRes.data?.[0] || null);
+      }
       if (res.data?.id) {
         const linesRes = await payrollApi.getRunLines(res.data.id);
         setRunLines(linesRes.data || []);
@@ -98,9 +105,10 @@ export const PayrollRunView = () => {
     if (!payrollRun?.id) return;
     try {
       const res = await payrollApi.generateBankBatch(payrollRun.id);
+      setBankBatch(res.data);
       setFeedback({ type: 'success', text: `Bank Transfer Batch '${res.data.name}' generated successfully!` });
     } catch (err) {
-      setFeedback({ type: 'error', text: 'Failed to generate bank transfer batch.' });
+      setFeedback({ type: 'error', text: err.response?.data?.message || 'Failed to generate bank transfer batch.' });
     }
   };
 
@@ -182,11 +190,22 @@ export const PayrollRunView = () => {
             </button>
           )}
 
-          {payrollRun && (hasRole('PAYROLL_OFFICER') || hasRole('ACCOUNTANT')) && (
-            <button onClick={handleDownloadCsv} className="btn btn-secondary">
-              <Download size={18} />
-              <span>Download Bank CSV</span>
-            </button>
+          {isLocked && canPay && (
+            <>
+              <button
+                onClick={handleGenerateBankBatch}
+                className="btn btn-secondary"
+                disabled={loading || !!bankBatch}
+                title={bankBatch ? `${bankBatch.name}: ${formatLKR(bankBatch.totalAmount)}` : 'Record the salary transfer for this run'}
+              >
+                <Building size={18} />
+                <span>{bankBatch ? 'Bank Batch Created' : 'Create Bank Batch'}</span>
+              </button>
+              <button onClick={handleDownloadCsv} className="btn btn-secondary">
+                <Download size={18} />
+                <span>Download Bank CSV</span>
+              </button>
+            </>
           )}
         </div>
       </div>

@@ -6,13 +6,13 @@ import com.payroll.dto.PayslipItemDto;
 import com.payroll.dto.PayslipResponse;
 import com.payroll.entity.*;
 import com.payroll.repository.*;
+import com.payroll.service.PayrollEngineService;
 import com.payroll.service.ReportingService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -25,8 +25,7 @@ public class ReportingServiceImpl implements ReportingService {
     private final CompanyRepository companyRepository;
     private final PayslipRepository payslipRepository;
     private final PayrollRunRepository payrollRunRepository;
-    private final PayrollRunLineRepository payrollRunLineRepository;
-    private final EmployeeBankDetailRepository bankDetailRepository;
+    private final PayrollEngineService payrollEngineService;
 
     @Override
     @Transactional(readOnly = true)
@@ -51,15 +50,10 @@ public class ReportingServiceImpl implements ReportingService {
             Employee emp = payslip.getEmployee();
             PayrollRunLine line = payslip.getPayrollRunLine();
 
-            BigDecimal empEpf = line != null ? line.getEmployeeEpf() : BigDecimal.ZERO;
-            // In Sri Lanka: EPF Employee = 8%, Employer = 12% (1.5x employee)
-            BigDecimal emplrEpf = empEpf.multiply(new BigDecimal("1.5")).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal empEpf = line.getEmployeeEpf();
+            BigDecimal emplrEpf = line.getEmployerEpf();
             BigDecimal totalEpf = empEpf.add(emplrEpf);
-
-            // Derive EPF Liable Earnings (EPF 8% / 0.08)
-            BigDecimal epfLiable = (empEpf.compareTo(BigDecimal.ZERO) > 0)
-                    ? empEpf.divide(new BigDecimal("0.08"), 2, RoundingMode.HALF_UP)
-                    : (line != null ? line.getGrossEarnings() : BigDecimal.ZERO);
+            BigDecimal epfLiable = line.getEpfLiableEarnings();
 
             records.add(EPFCFormReportDto.EPFRecordDto.builder()
                     .empNo(emp.getEmpNo())
@@ -106,41 +100,38 @@ public class ReportingServiceImpl implements ReportingService {
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public String generateBankTransferCsv(Long payrollRunId) {
         PayrollRun run = payrollRunRepository.findById(payrollRunId)
                 .orElseThrow(() -> new ResourceNotFoundException("Payroll run not found with id: " + payrollRunId));
 
-        List<PayrollRunLine> lines = payrollRunLineRepository.findByPayrollRunId(payrollRunId);
+        List<PayrollRunLine> lines = payrollEngineService.getPayableLines(payrollRunId);
+        String period = run.getPayrollPeriod().getPeriodCode();
 
         StringBuilder csv = new StringBuilder();
         csv.append("Beneficiary Name,Account Number,Bank Name,Branch Name,NIC,Net Amount (LKR),Reference\n");
 
         for (PayrollRunLine line : lines) {
             Employee emp = line.getEmployee();
-            EmployeeBankDetail bank = bankDetailRepository.findByEmployeeId(emp.getId()).orElse(null);
-
-            String bankName = bank != null ? bank.getBankName() : "N/A";
-            String branchName = bank != null ? bank.getBranchName() : "N/A";
-            String accountNo = bank != null ? bank.getAccountNo() : "N/A";
-            String period = run.getPayrollPeriod() != null ? run.getPayrollPeriod().getPeriodCode() : "";
-
-            csv.append("\"").append(emp.getFirstName()).append(" ").append(emp.getLastName()).append("\",")
-                    .append("\"").append(accountNo).append("\",")
-                    .append("\"").append(bankName).append("\",")
-                    .append("\"").append(branchName).append("\",")
-                    .append("\"").append(emp.getNic()).append("\",")
+            csv.append(quote(emp.getFirstName() + " " + emp.getLastName())).append(",")
+                    .append(quote(line.getBankAccountNo())).append(",")
+                    .append(quote(line.getBankName())).append(",")
+                    .append(quote(line.getBankBranch())).append(",")
+                    .append(quote(emp.getNic())).append(",")
                     .append(line.getNetPay().toPlainString()).append(",")
-                    .append("\"SALARY-").append(period).append("-").append(emp.getEmpNo()).append("\"\n");
+                    .append(quote("SALARY-" + period + "-" + emp.getEmpNo())).append("\n");
         }
 
         return csv.toString();
     }
 
+    private static String quote(String value) {
+        return "\"" + (value == null ? "" : value.replace("\"", "\"\"")) + "\"";
+    }
+
     private PayslipResponse mapToPayslipResponse(Payslip payslip) {
         Employee emp = payslip.getEmployee();
         PayrollRunLine line = payslip.getPayrollRunLine();
-        EmployeeBankDetail bank = bankDetailRepository.findByEmployeeId(emp.getId()).orElse(null);
 
         Map<String, List<PayslipItem>> grouped = payslip.getItems().stream()
                 .collect(Collectors.groupingBy(PayslipItem::getType));
@@ -159,16 +150,6 @@ public class ReportingServiceImpl implements ReportingService {
                 .map(i -> new PayslipItemDto(i.getComponentName(), i.getType(), i.getAmount()))
                 .collect(Collectors.toList());
 
-        BigDecimal emplrEpf = employerContributions.stream()
-                .filter(i -> i.getComponentName().contains("EPF"))
-                .map(PayslipItemDto::getAmount)
-                .findFirst().orElse(BigDecimal.ZERO);
-
-        BigDecimal emplrEtf = employerContributions.stream()
-                .filter(i -> i.getComponentName().contains("ETF"))
-                .map(PayslipItemDto::getAmount)
-                .findFirst().orElse(BigDecimal.ZERO);
-
         BigDecimal totalDeductions = deductions.stream()
                 .map(PayslipItemDto::getAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -178,22 +159,22 @@ public class ReportingServiceImpl implements ReportingService {
                 .empId(emp.getId())
                 .empNo(emp.getEmpNo())
                 .employeeName(emp.getFirstName() + " " + emp.getLastName())
-                .department(emp.getDepartment() != null ? emp.getDepartment().getName() : "")
-                .designation(emp.getDesignation() != null ? emp.getDesignation().getTitle() : "")
+                .department(line.getDepartment())
+                .designation(line.getDesignation())
                 .nic(emp.getNic())
-                .bankName(bank != null ? bank.getBankName() : "")
-                .branchName(bank != null ? bank.getBranchName() : "")
-                .accountNo(bank != null ? bank.getAccountNo() : "")
+                .bankName(line.getBankName())
+                .branchName(line.getBankBranch())
+                .accountNo(line.getBankAccountNo())
                 .payPeriod(payslip.getPayPeriod())
                 .issuedDate(payslip.getIssuedDate())
-                .basicSalary(emp.getBasicSalary())
-                .grossEarnings(line != null ? line.getGrossEarnings() : BigDecimal.ZERO)
-                .employeeEpf(line != null ? line.getEmployeeEpf() : BigDecimal.ZERO)
-                .apitTax(line != null ? line.getApitTax() : BigDecimal.ZERO)
+                .basicSalary(line.getBasicSalary())
+                .grossEarnings(line.getGrossEarnings())
+                .employeeEpf(line.getEmployeeEpf())
+                .apitTax(line.getApitTax())
                 .totalDeductions(totalDeductions)
-                .netPay(line != null ? line.getNetPay() : BigDecimal.ZERO)
-                .employerEpf(emplrEpf)
-                .employerEtf(emplrEtf)
+                .netPay(line.getNetPay())
+                .employerEpf(line.getEmployerEpf())
+                .employerEtf(line.getEmployerEtf())
                 .earnings(earnings)
                 .deductions(deductions)
                 .employerContributions(employerContributions)

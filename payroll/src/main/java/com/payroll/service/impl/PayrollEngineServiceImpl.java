@@ -39,6 +39,7 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
     private final PayslipRepository payslipRepository;
     private final PayslipItemRepository payslipItemRepository;
     private final EmployeeRepository employeeRepository;
+    private final EmployeeBankDetailRepository bankDetailRepository;
     private final EmployeeSalaryComponentRepository salaryComponentRepository;
     private final AttendanceRepository attendanceRepository;
     private final OvertimeRepository overtimeRepository;
@@ -300,7 +301,16 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
                     .apitTax(apitTax.setScale(2, RoundingMode.HALF_UP))
                     .netPay(netPay)
                     .shortfall(shortfall)
+                    .basicSalary(fullBasicSalary)
+                    .department(emp.getDepartment() != null ? emp.getDepartment().getName() : "")
+                    .designation(emp.getDesignation() != null ? emp.getDesignation().getTitle() : "")
+                    .epfLiableEarnings(epfLiableEarnings.setScale(2, RoundingMode.HALF_UP))
+                    .employerEpf(employerEpf.setScale(2, RoundingMode.HALF_UP))
+                    .employerEtf(employerEtf.setScale(2, RoundingMode.HALF_UP))
+                    .otherDeductions(noPayDeduction.add(otherFixedDeductions).add(loanDeductions)
+                            .setScale(2, RoundingMode.HALF_UP))
                     .build();
+            copyBankDetails(line);
             PayrollRunLine savedLine = payrollRunLineRepository.save(line);
 
             // Generate Payslip
@@ -366,8 +376,12 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
             periodRepository.save(period);
         }
 
-        int count = payrollRunLineRepository.findByPayrollRunId(updated.getId()).size();
-        return mapToRunResponse(updated, count);
+        // Bank details may have been completed since the calculation
+        List<PayrollRunLine> lines = payrollRunLineRepository.findByPayrollRunId(updated.getId());
+        lines.forEach(this::copyBankDetails);
+        payrollRunLineRepository.saveAll(lines);
+
+        return mapToRunResponse(updated, lines.size());
     }
 
     @Override
@@ -411,11 +425,15 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
                             .empId(e.getId())
                             .empNo(e.getEmpNo())
                             .employeeName(e.getFirstName() + " " + e.getLastName())
-                            .department(e.getDepartment() != null ? e.getDepartment().getName() : "")
-                            .designation(e.getDesignation() != null ? e.getDesignation().getTitle() : "")
-                            .basicSalary(e.getBasicSalary())
+                            .department(l.getDepartment())
+                            .designation(l.getDesignation())
+                            .basicSalary(l.getBasicSalary())
                             .grossEarnings(l.getGrossEarnings())
+                            .epfLiableEarnings(l.getEpfLiableEarnings())
                             .employeeEpf(l.getEmployeeEpf())
+                            .employerEpf(l.getEmployerEpf())
+                            .employerEtf(l.getEmployerEtf())
+                            .otherDeductions(l.getOtherDeductions())
                             .apitTax(l.getApitTax())
                             .netPay(l.getNetPay())
                             .shortfall(l.getShortfall())
@@ -426,11 +444,38 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
 
     @Override
     @Transactional
+    public List<PayrollRunLine> getPayableLines(Long payrollRunId) {
+        PayrollRun payrollRun = payrollRunRepository.findById(payrollRunId)
+                .orElseThrow(() -> new ResourceNotFoundException("Payroll run not found with id: " + payrollRunId));
+        if (!"LOCKED".equalsIgnoreCase(payrollRun.getStatus())) {
+            throw new BadRequestException("Lock the payroll run before paying it: a draft can still change");
+        }
+
+        List<PayrollRunLine> lines = payrollRunLineRepository.findByPayrollRunId(payrollRunId).stream()
+                .filter(l -> l.getNetPay().signum() > 0)
+                .toList();
+        // Accounts may have been added after the run was locked
+        lines.stream().filter(l -> l.getBankAccountNo() == null).forEach(this::copyBankDetails);
+        String missing = lines.stream()
+                .filter(l -> l.getBankAccountNo() == null)
+                .map(l -> l.getEmployee().getEmpNo())
+                .collect(Collectors.joining(", "));
+        if (!missing.isEmpty()) {
+            throw new BadRequestException("No bank account recorded for: " + missing);
+        }
+        return lines;
+    }
+
+    @Override
+    @Transactional
     public BankTransferBatchResponse generateBankTransferBatch(Long payrollRunId) {
         PayrollRun payrollRun = payrollRunRepository.findById(payrollRunId)
                 .orElseThrow(() -> new ResourceNotFoundException("Payroll run not found with id: " + payrollRunId));
 
-        List<PayrollRunLine> lines = payrollRunLineRepository.findByPayrollRunId(payrollRunId);
+        List<PayrollRunLine> lines = getPayableLines(payrollRunId);
+        if (!bankTransferBatchRepository.findByPayrollRunId(payrollRunId).isEmpty()) {
+            throw new BadRequestException("A bank transfer batch already exists for this payroll run");
+        }
         BigDecimal totalNet = lines.stream()
                 .map(PayrollRunLine::getNetPay)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -473,6 +518,14 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
                         .createdAt(b.getCreatedAt())
                         .build())
                 .collect(Collectors.toList());
+    }
+
+    private void copyBankDetails(PayrollRunLine line) {
+        bankDetailRepository.findByEmployeeId(line.getEmployee().getId()).ifPresent(bank -> {
+            line.setBankName(bank.getBankName());
+            line.setBankBranch(bank.getBranchName());
+            line.setBankAccountNo(bank.getAccountNo());
+        });
     }
 
     /** The regular installment, or everything that is left when only rounding cents would remain after it. */

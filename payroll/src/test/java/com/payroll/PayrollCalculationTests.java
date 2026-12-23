@@ -15,25 +15,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class PayrollCalculationTests extends IntegrationTestBase {
 
-    private long calculate(String period) throws Exception {
-        return data(post("payrollofficer", "/payroll/calculate", "{'periodCode':'" + period + "'}")
-                .andExpect(status().isOk())).path("id").asLong();
-    }
-
-    private JsonNode line(long runId, String empNo) throws Exception {
-        for (JsonNode line : data(get("admin", "/payroll/runs/" + runId + "/lines"))) {
-            if (empNo.equals(line.path("empNo").asText())) {
-                return line;
-            }
-        }
-        return com.fasterxml.jackson.databind.node.MissingNode.getInstance();
-    }
-
-    private static void assertAmount(String expected, JsonNode node, String field) {
-        assertEquals(0, new BigDecimal(expected).compareTo(node.path(field).decimalValue()),
-                field + " expected " + expected + " but was " + node.path(field));
-    }
-
     private void addComponent(String empNo, String code, String amount, String from, String to) {
         jdbc.update("INSERT INTO employee_salary_components (emp_id, component_id, amount, effective_from, effective_to) "
                 + "VALUES (?, (SELECT id FROM pay_components WHERE code = ?), ?, ?, ?)",
@@ -89,10 +70,6 @@ class PayrollCalculationTests extends IntegrationTestBase {
 
     private JsonNode loan(String empNo) throws Exception {
         return data(get("hrmanager", "/loans/employee/" + employeeId(empNo))).get(0);
-    }
-
-    private void lock(long runId) throws Exception {
-        post("payrollofficer", "/payroll/" + runId + "/lock", null).andExpect(status().isOk());
     }
 
     @Test
