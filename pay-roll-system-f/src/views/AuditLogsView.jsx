@@ -90,6 +90,7 @@ export const AuditLogsView = () => {
             <option value="Overtime">Overtime</option>
             <option value="LeaveRequest">LeaveRequest</option>
             <option value="Loan">Loan</option>
+            <option value="User">User</option>
             <option value="BankTransferBatch">BankTransferBatch</option>
             <option value="PayComponent">PayComponent</option>
             <option value="SalaryStructure">SalaryStructure</option>

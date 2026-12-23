@@ -3,6 +3,7 @@ package com.payroll.service.impl;
 import com.payroll.common.BadRequestException;
 import com.payroll.common.ResourceNotFoundException;
 import com.payroll.dto.BankDetailDto;
+import com.payroll.dto.EmployeeLoginRequest;
 import com.payroll.dto.EmployeeRequest;
 import com.payroll.dto.EmployeeResponse;
 import com.payroll.dto.EmployeeSalaryComponentDto;
@@ -11,10 +12,12 @@ import com.payroll.repository.*;
 import com.payroll.service.AuditLogService;
 import com.payroll.service.EmployeeService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -32,6 +35,9 @@ public class EmployeeServiceImpl implements EmployeeService {
     private final EmployeeBankDetailRepository bankDetailRepository;
     private final PayComponentRepository payComponentRepository;
     private final EmployeeSalaryComponentRepository salaryComponentRepository;
+    private final UserRepository userRepository;
+    private final RoleRepository roleRepository;
+    private final PasswordEncoder passwordEncoder;
     private final AuditLogService auditLogService;
 
     @Override
@@ -160,6 +166,34 @@ public class EmployeeServiceImpl implements EmployeeService {
     }
 
     @Override
+    @Transactional
+    public EmployeeResponse createLogin(Long id, EmployeeLoginRequest request) {
+        Employee employee = employeeRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Employee not found with id: " + id));
+        if (userRepository.findByEmployeeId(id).isPresent()) {
+            throw new BadRequestException("Employee " + employee.getEmpNo() + " already has a login");
+        }
+        if (userRepository.existsByUsername(request.getUsername())) {
+            throw new BadRequestException("Username is already taken: " + request.getUsername());
+        }
+        if (userRepository.existsByEmail(request.getEmail())) {
+            throw new BadRequestException("Email is already in use: " + request.getEmail());
+        }
+        Role role = roleRepository.findByName("ROLE_EMPLOYEE")
+                .orElseThrow(() -> new ResourceNotFoundException("Role not found: ROLE_EMPLOYEE"));
+
+        User user = userRepository.save(User.builder()
+                .username(request.getUsername())
+                .email(request.getEmail())
+                .passwordHash(passwordEncoder.encode(request.getPassword()))
+                .employee(employee)
+                .roles(new HashSet<>(Set.of(role)))
+                .build());
+        auditLogService.logAction("CREATE", "User", user.getId());
+        return mapToResponse(employee);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public List<EmployeeSalaryComponentDto> getSalaryComponents(Long empId) {
         return salaryComponentRepository.findByEmployeeId(empId).stream()
@@ -240,6 +274,7 @@ public class EmployeeServiceImpl implements EmployeeService {
                 .designationTitle(emp.getDesignation() != null ? emp.getDesignation().getTitle() : "")
                 .basicSalary(emp.getBasicSalary())
                 .bankDetail(bankDto)
+                .loginUsername(userRepository.findByEmployeeId(emp.getId()).map(User::getUsername).orElse(null))
                 .build();
     }
 }

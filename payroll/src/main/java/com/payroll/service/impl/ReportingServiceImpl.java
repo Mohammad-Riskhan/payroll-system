@@ -93,6 +93,15 @@ public class ReportingServiceImpl implements ReportingService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<PayslipResponse> getIssuedPayslips(Long empId) {
+        return payslipRepository.findByEmployeeIdOrderByPayPeriodDesc(empId).stream()
+                .filter(p -> "LOCKED".equalsIgnoreCase(p.getPayrollRunLine().getPayrollRun().getStatus()))
+                .map(this::mapToPayslipResponse)
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<PayslipResponse> getAllPayslipsForPeriod(String periodCode) {
         return payslipRepository.findByPayPeriod(periodCode).stream()
                 .map(this::mapToPayslipResponse)

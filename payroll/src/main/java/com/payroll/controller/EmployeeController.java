@@ -1,6 +1,7 @@
 package com.payroll.controller;
 
 import com.payroll.common.ApiResponse;
+import com.payroll.dto.EmployeeLoginRequest;
 import com.payroll.dto.EmployeeRequest;
 import com.payroll.dto.EmployeeResponse;
 import com.payroll.dto.EmployeeSalaryComponentDto;
@@ -66,6 +67,15 @@ public class EmployeeController {
     public ResponseEntity<ApiResponse<EmployeeResponse>> reactivateEmployee(@PathVariable Long id) {
         return ResponseEntity.ok(ApiResponse.success("Employee reactivated successfully",
                 employeeService.reactivateEmployee(id)));
+    }
+
+    @PostMapping("/{id}/login")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'HR_MANAGER')")
+    public ResponseEntity<ApiResponse<EmployeeResponse>> createLogin(
+            @PathVariable Long id,
+            @Valid @RequestBody EmployeeLoginRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success("Employee login created successfully", employeeService.createLogin(id, request)));
     }
 
     @GetMapping("/{id}/salary-components")

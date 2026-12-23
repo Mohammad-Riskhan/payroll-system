@@ -32,8 +32,15 @@ public class ReportController {
         return ResponseEntity.ok(ApiResponse.success(reportingService.getAllPayslipsForPeriod(periodCode)));
     }
 
-    @GetMapping("/payslips/employee/{empId}/period/{periodCode}")
+    @GetMapping("/payslips/employee/{empId}")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'HR_MANAGER', 'PAYROLL_OFFICER', 'ACCOUNTANT') or @employeeAccess.isSelf(#empId)")
+    public ResponseEntity<ApiResponse<List<PayslipResponse>>> getIssuedPayslips(@PathVariable Long empId) {
+        return ResponseEntity.ok(ApiResponse.success(reportingService.getIssuedPayslips(empId)));
+    }
+
+    // Can return a draft, so employees use the list above instead
+    @GetMapping("/payslips/employee/{empId}/period/{periodCode}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'HR_MANAGER', 'PAYROLL_OFFICER', 'ACCOUNTANT')")
     public ResponseEntity<ApiResponse<PayslipResponse>> getEmployeePayslip(
             @PathVariable Long empId,
             @PathVariable String periodCode) {
