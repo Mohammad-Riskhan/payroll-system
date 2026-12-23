@@ -39,6 +39,7 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
     private final PayslipRepository payslipRepository;
     private final PayslipItemRepository payslipItemRepository;
     private final EmployeeRepository employeeRepository;
+    private final EmployeeBankDetailRepository bankDetailRepository;
     private final EmployeeSalaryComponentRepository salaryComponentRepository;
     private final AttendanceRepository attendanceRepository;
     private final OvertimeRepository overtimeRepository;
@@ -300,7 +301,16 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
                     .apitTax(apitTax.setScale(2, RoundingMode.HALF_UP))
                     .netPay(netPay)
                     .shortfall(shortfall)
+                    .basicSalary(fullBasicSalary)
+                    .department(emp.getDepartment() != null ? emp.getDepartment().getName() : "")
+                    .designation(emp.getDesignation() != null ? emp.getDesignation().getTitle() : "")
+                    .epfLiableEarnings(epfLiableEarnings.setScale(2, RoundingMode.HALF_UP))
+                    .employerEpf(employerEpf.setScale(2, RoundingMode.HALF_UP))
+                    .employerEtf(employerEtf.setScale(2, RoundingMode.HALF_UP))
+                    .otherDeductions(noPayDeduction.add(otherFixedDeductions).add(loanDeductions)
+                            .setScale(2, RoundingMode.HALF_UP))
                     .build();
+            copyBankDetails(line);
             PayrollRunLine savedLine = payrollRunLineRepository.save(line);
 
             // Generate Payslip
@@ -366,8 +376,12 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
             periodRepository.save(period);
         }
 
-        int count = payrollRunLineRepository.findByPayrollRunId(updated.getId()).size();
-        return mapToRunResponse(updated, count);
+        // Bank details may have been completed since the calculation
+        List<PayrollRunLine> lines = payrollRunLineRepository.findByPayrollRunId(updated.getId());
+        lines.forEach(this::copyBankDetails);
+        payrollRunLineRepository.saveAll(lines);
+
+        return mapToRunResponse(updated, lines.size());
     }
 
     @Override
@@ -411,11 +425,15 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
                             .empId(e.getId())
                             .empNo(e.getEmpNo())
                             .employeeName(e.getFirstName() + " " + e.getLastName())
-                            .department(e.getDepartment() != null ? e.getDepartment().getName() : "")
-                            .designation(e.getDesignation() != null ? e.getDesignation().getTitle() : "")
-                            .basicSalary(e.getBasicSalary())
+                            .department(l.getDepartment())
+                            .designation(l.getDesignation())
+                            .basicSalary(l.getBasicSalary())
                             .grossEarnings(l.getGrossEarnings())
+                            .epfLiableEarnings(l.getEpfLiableEarnings())
                             .employeeEpf(l.getEmployeeEpf())
+                            .employerEpf(l.getEmployerEpf())
+                            .employerEtf(l.getEmployerEtf())
+                            .otherDeductions(l.getOtherDeductions())
                             .apitTax(l.getApitTax())
                             .netPay(l.getNetPay())
                             .shortfall(l.getShortfall())
@@ -473,6 +491,14 @@ public class PayrollEngineServiceImpl implements PayrollEngineService {
                         .createdAt(b.getCreatedAt())
                         .build())
                 .collect(Collectors.toList());
+    }
+
+    private void copyBankDetails(PayrollRunLine line) {
+        bankDetailRepository.findByEmployeeId(line.getEmployee().getId()).ifPresent(bank -> {
+            line.setBankName(bank.getBankName());
+            line.setBankBranch(bank.getBranchName());
+            line.setBankAccountNo(bank.getAccountNo());
+        });
     }
 
     /** The regular installment, or everything that is left when only rounding cents would remain after it. */

@@ -2,6 +2,7 @@ package com.payroll;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.MissingNode;
 import com.payroll.security.CustomUserDetailsService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -16,9 +17,12 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.persistence.EntityManager;
+import java.math.BigDecimal;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * Full-stack tests (HTTP -> security -> service -> MySQL). Each test is rolled back.
@@ -66,6 +70,29 @@ public abstract class IntegrationTestBase {
 
     protected JsonNode data(ResultActions result) throws Exception {
         return json.readTree(result.andReturn().getResponse().getContentAsString()).path("data");
+    }
+
+    protected long calculate(String period) throws Exception {
+        return data(post("payrollofficer", "/payroll/calculate", "{'periodCode':'" + period + "'}")
+                .andExpect(status().isOk())).path("id").asLong();
+    }
+
+    protected JsonNode line(long runId, String empNo) throws Exception {
+        for (JsonNode line : data(get("admin", "/payroll/runs/" + runId + "/lines"))) {
+            if (empNo.equals(line.path("empNo").asText())) {
+                return line;
+            }
+        }
+        return MissingNode.getInstance();
+    }
+
+    protected static void assertAmount(String expected, JsonNode node, String field) {
+        assertEquals(0, new BigDecimal(expected).compareTo(node.path(field).decimalValue()),
+                field + " expected " + expected + " but was " + node.path(field));
+    }
+
+    protected void lock(long runId) throws Exception {
+        post("payrollofficer", "/payroll/" + runId + "/lock", null).andExpect(status().isOk());
     }
 
     protected long employeeId(String empNo) {

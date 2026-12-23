@@ -1,0 +1,51 @@
+package com.payroll;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+class LockedRecordsTests extends IntegrationTestBase {
+
+    @Test
+    @DisplayName("Later changes to an employee do not alter a locked payslip")
+    void lockedPayslipKeepsItsDetails() throws Exception {
+        long id = employeeId("EMP001");
+        long run = calculate("2026-10");
+        lock(run);
+        String payslipPath = "/reports/payslips/employee/" + id + "/period/2026-10";
+        JsonNode payslip = data(get("admin", payslipPath));
+        JsonNode line = line(run, "EMP001");
+        assertAmount(payslip.path("employerEpf").asText(), line, "employerEpf");
+        assertAmount(payslip.path("employerEtf").asText(), line, "employerEtf");
+
+        jdbc.update("UPDATE employees SET basic_salary = 1, department_id = "
+                + "(SELECT MAX(id) FROM departments), designation_id = (SELECT MAX(id) FROM designations) WHERE id = ?", id);
+        jdbc.update("UPDATE employee_bank_details SET account_no = '999' WHERE emp_id = ?", id);
+
+        assertEquals(payslip, data(get("admin", payslipPath)));
+        assertEquals(line, line(run, "EMP001"));
+    }
+
+    @Test
+    @DisplayName("The EPF return reports the recorded contributions, not figures derived from fixed rates")
+    void epfReturnUsesRecordedContributions() throws Exception {
+        jdbc.update("UPDATE statutory_rules SET rate_or_slab_value = 13 WHERE rule_type = 'EPF_EMPLOYER_RATE'");
+        jdbc.update("UPDATE statutory_rules SET rate_or_slab_value = 10 WHERE rule_type = 'EPF_EMPLOYEE_RATE'");
+        long run = calculate("2026-10");
+        JsonNode payslip = data(get("admin", "/reports/payslips/employee/" + employeeId("EMP001") + "/period/2026-10"));
+
+        for (JsonNode record : data(get("admin", "/reports/epf-cform/2026-10")).path("records")) {
+            if ("EMP001".equals(record.path("empNo").asText())) {
+                assertAmount(payslip.path("employerEpf").asText(), record, "employerEpf12");
+                assertAmount(record.path("employeeEpf8").decimalValue().movePointRight(1).toPlainString(),
+                        record, "epfLiableEarnings");
+                assertAmount(record.path("epfLiableEarnings").asText(), line(run, "EMP001"), "epfLiableEarnings");
+                return;
+            }
+        }
+        throw new AssertionError("EMP001 is missing from the return");
+    }
+}
