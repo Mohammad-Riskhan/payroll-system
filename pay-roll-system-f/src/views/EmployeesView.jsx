@@ -45,8 +45,8 @@ export const EmployeesView = () => {
     departmentId: '',
     designationId: '',
     basicSalary: '',
-    bankName: 'Commercial Bank of Ceylon',
-    branchName: 'Colombo Corporate',
+    bankName: '',
+    branchName: '',
     accountNo: '',
   });
 
@@ -98,20 +98,25 @@ export const EmployeesView = () => {
     }
   };
 
+  const nextEmpNo = () => {
+    const numbers = employees.map((emp) => Number(/^EMP(\d+)$/.exec(emp.empNo)?.[1] || 0));
+    return `EMP${String(Math.max(0, ...numbers) + 1).padStart(3, '0')}`;
+  };
+
   const handleOpenAddModal = () => {
     setEditingEmp(null);
     setFormData({
-      empNo: `EMP00${employees.length + 1}`,
+      empNo: nextEmpNo(),
       firstName: '',
       lastName: '',
       nic: '',
       joinedDate: new Date().toISOString().split('T')[0],
       departmentId: departments[0]?.id || '',
       designationId: designations[0]?.id || '',
-      basicSalary: '150000.00',
-      bankName: 'Commercial Bank of Ceylon',
-      branchName: 'Colombo Corporate',
-      accountNo: '800' + Math.floor(1000000 + Math.random() * 9000000),
+      basicSalary: '',
+      bankName: '',
+      branchName: '',
+      accountNo: '',
     });
     setIsModalOpen(true);
   };
@@ -128,9 +133,9 @@ export const EmployeesView = () => {
       departmentId: emp.departmentId || departments.find(d => d.name === (emp.departmentName || emp.department))?.id || departments[0]?.id,
       designationId: emp.designationId || designations.find(d => d.title === (emp.designationTitle || emp.designation))?.id || designations[0]?.id,
       basicSalary: emp.basicSalary,
-      bankName: bank.bankName || emp.bankName || 'Commercial Bank of Ceylon',
-      branchName: bank.branchName || emp.branchName || 'Colombo Corporate',
-      accountNo: bank.accountNo || emp.accountNo || '',
+      bankName: bank.bankName || '',
+      branchName: bank.branchName || '',
+      accountNo: bank.accountNo || '',
     });
     setIsModalOpen(true);
   };
@@ -393,10 +398,10 @@ export const EmployeesView = () => {
                     </td>
                     <td>
                       <div style={{ fontSize: '0.8rem', fontWeight: 500 }}>
-                        {emp.bankDetail?.bankName || emp.bankName || 'Commercial Bank of Ceylon'}
+                        {emp.bankDetail?.bankName || 'Not recorded'}
                       </div>
                       <div className="mono text-dim" style={{ fontSize: '0.75rem' }}>
-                        {emp.bankDetail?.accountNo || emp.accountNo || 'N/A'}
+                        {emp.bankDetail?.accountNo}
                       </div>
                     </td>
                     <td className="text-dim" style={{ fontSize: '0.8rem' }}>{emp.joinedDate}</td>
